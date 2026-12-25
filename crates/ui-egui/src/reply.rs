@@ -1309,15 +1309,16 @@ fn mass_summary(ui: &mut egui::Ui, t: &Tokens, v: &Value, units: &DisplaySystem)
     row(ui, "Mass", amount(&v["mass"], Quantity::Mass, units));
     row(ui, "Volume", amount(&v["volume"], Quantity::Volume, units));
     row(ui, "Centre of mass", numbers(&v["center_of_mass"]).map(|c| several(&c, Quantity::Length)));
-    for (key, moments, products) in
-        [("inertia", "Ixx, Iyy, Izz", "Ixy, Ixz, Iyz"), ("inertia_about", "Ixx, Iyy, Izz about the point", "Ixy, Ixz, Iyz about the point")]
-    {
+    let tensor = |ui: &mut egui::Ui, key: &str, moments: &str, products: &str| {
         if let Some(j) = numbers(&v[key]).filter(|j| j.len() == 6) {
             row(ui, moments, Some(several(&j[..3], Quantity::RotaryInertia)));
             row(ui, products, Some(several(&j[3..], Quantity::RotaryInertia)));
         }
-    }
+    };
+    tensor(ui, "inertia", "Ixx, Iyy, Izz", "Ixy, Ixz, Iyz");
     row(ui, "Principal moments", numbers(&v["principal_inertia"]).map(|c| several(&c, Quantity::RotaryInertia)));
+    row(ui, "Point P", numbers(&v["about"]).map(|c| several(&c, Quantity::Length)));
+    tensor(ui, "inertia_about", "Ixx, Iyy, Izz at P", "Ixy, Ixz, Iyz at P");
     let expected = &v["expected"];
     if let (Some(mass), Some(d)) = (amount(&expected["mass"], Quantity::Mass, units), expected["relative_difference"].as_f64()) {
         let agrees = expected["agrees"] == true;
@@ -1897,17 +1898,17 @@ mod tests {
             s.execute(command, &params).unwrap();
         }
         let mut app = ModelApp::new(s);
-        app.open_form("model.mass", json!({"by": "section", "expected": {"mass": 7e-4, "tolerance": 0.05}}));
+        app.open_form("model.mass", json!({"by": "section", "about": [5, 0, 0], "expected": {"mass": 7e-4, "tolerance": 0.05}}));
         app.submit_dialog();
         let reply = app.reply.clone().expect("the reply is open");
         let line = summary(&reply.command, &reply.value);
         assert_eq!(line, "mass 7.280e-4 t, as expected");
         let texts = shown_texts(&mut app);
-        for text in ["7.280e-4 t", "8.000e4 mm³", "100.0, 10.00, 10.00 mm", "Motor", "Bar", "Mass [t]"] {
+        for text in ["7.280e-4 t", "80,000 mm³", "5.000, 0, 0 mm", "Motor", "Bar", "Mass [t]"] {
             assert!(texts.iter().any(|t| t == text), "{text} is not among {texts:?}");
         }
         assert!(texts.iter().any(|t| t.starts_with("Agrees with the expected 7.000e-4 t: +4.000 %")), "{texts:?}");
-        for row in ["Mass", "Volume", "Centre of mass", "Ixx, Iyy, Izz", "Ixy, Ixz, Iyz", "Principal moments"] {
+        for row in ["Mass", "Volume", "Centre of mass", "Ixx, Iyy, Izz", "Ixy, Ixz, Iyz", "Principal moments", "Point P", "Ixx, Iyy, Izz at P"] {
             assert!(solidcraft_ui_registry::rect_of(&format!("dialog:control:{row}")).is_some(), "{row}");
         }
 

@@ -1,0 +1,12 @@
+[
+  {"command": "mesh.node.add", "params": {"label": 1, "xyz": [0, 0, 0]}},
+  {"command": "mesh.node.add", "params": {"label": 2, "xyz": [400, 0, 0]}},
+  {"command": "mesh.node.add", "params": {"label": 3, "xyz": [400, 250, 0]}},
+  {"command": "mesh.node.add", "params": {"label": 4, "xyz": [0, 250, 0]}},
+  {"command": "mesh.element.add", "params": {"label": 1, "kind": "quad4", "nodes": [1, 2, 3, 4]}},
+  {"command": "model.set.create", "params": {"name": "plate", "elements": [1]}},
+  {"command": "model.material.create", "params": {"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}, "density": 7.85e-9}},
+  {"command": "model.section.create", "params": {"name": "Plate", "set": "plate", "material": "Steel", "kind": {"type": "shell", "thickness": 30, "offset": 0.5}}},
+  {"command": "model.step.create", "params": {"name": "Modes", "procedure": {"type": "frequency", "modes": 6}}},
+  {"command": "solve.frequency", "params": {"step": "Modes"}}
+]

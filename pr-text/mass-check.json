@@ -1,0 +1,7 @@
+[
+  {"command": "mesh.block", "params": {"body": "Bar", "kind": "hex8", "divisions": [10, 2, 2], "corners": [[0, 0, 0], [200, 0, 0], [200, 20, 0], [0, 20, 0], [0, 0, 20], [200, 0, 20], [200, 20, 20], [0, 20, 20]]}},
+  {"command": "model.set.create", "params": {"name": "bar", "geometry": [{"body": "Bar"}]}},
+  {"command": "model.material.create", "params": {"name": "Steel", "density": 7.85e-9}},
+  {"command": "model.section.create", "params": {"name": "Bar", "set": "bar", "material": "Steel", "kind": {"type": "solid"}}},
+  {"command": "model.mass", "params": {"by": "section", "about": [0, 0, 0], "expected": {"mass": 6.3e-4, "tolerance": 0.01}}}
+]

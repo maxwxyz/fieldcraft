@@ -726,8 +726,8 @@ enum State {
 /// expressions of the dependent ones, and the slot order of the equations. The values a step
 /// prescribes are not part of it. Steps of one mesh with equal eliminations have the same T_f, so
 /// they reduce a matrix to the same bits and can share its factor.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Elimination {
+#[derive(Debug, PartialEq)]
+pub(crate) struct Elimination {
     state: Vec<State>,
     exprs: Vec<Vec<(usize, f64)>>,
     slot_order: Vec<usize>,

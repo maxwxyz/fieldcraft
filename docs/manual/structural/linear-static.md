@@ -225,8 +225,7 @@ next step leaves the same degrees of freedom free and ties the dependent ones by
 coefficients, so that T_f, and with it K_ff, is the same; the step then takes one more solution
 with the factor it has (several load vectors on one factorized matrix: Cook et al. 2002). The
 loads, the temperatures and the values of the boundary conditions may differ. A step that holds
-other degrees of freedom replaces the factor; only one is held at a time, so the memory needed is
-that of the largest step.
+other degrees of freedom replaces the factor: only one is held at a time.
 
 To bring such steps together, `solve.run` solves a linear static step right after the first one
 with the same boundary conditions, also when other steps stand between them in the model. The reply

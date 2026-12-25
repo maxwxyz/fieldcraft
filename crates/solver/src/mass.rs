@@ -449,6 +449,10 @@ pub enum MassBy {
     Section,
     /// The body of the geometry the elements mesh.
     Body,
+    /// The same, for the elements of the highest dimension that mesh the body only: what stands for
+    /// its volume, without beams along its edges or shells on its faces. Not a parameter's value.
+    #[serde(skip)]
+    BodyVolume,
     /// The part instance whose body the elements mesh.
     Instance,
 }
@@ -492,14 +496,17 @@ pub struct ModelMass {
     pub without_section: Vec<u32>,
     /// Elements that more than one section has: counted once, in the first by name.
     pub in_two_sections: Vec<u32>,
+    /// Sets of element or node labels whose mesh a remesh replaced, with the sections and point
+    /// masses on them: they name other elements now (`Set::stale`).
+    pub stale_sets: BTreeMap<String, Vec<String>>,
     /// Cells of fluid regions, which are not structure.
     pub fluid_cells: usize,
 }
 
 impl ModelMass {
-    /// Whether every element is counted, once and with a density.
+    /// Whether every element is counted, once, with a density and in the section it was given.
     pub fn is_complete(&self) -> bool {
-        self.without_density.is_empty() && self.without_section.is_empty() && self.in_two_sections.is_empty()
+        self.without_density.is_empty() && self.without_section.is_empty() && self.in_two_sections.is_empty() && self.stale_sets.is_empty()
     }
 }
 
@@ -534,6 +541,18 @@ fn bodies(model: &Model) -> BTreeMap<u32, &str> {
     tags.elements().iter().filter_map(|(label, t)| Some((*label, t.region.and_then(|r| tags.entity(r))?.body.as_str()))).collect()
 }
 
+/// The highest dimension of the elements that mesh each of `bodies`.
+fn dimensions<'a>(model: &Model, bodies: &BTreeMap<u32, &'a str>) -> BTreeMap<&'a str, u8> {
+    let mut of = BTreeMap::new();
+    for (label, body) in bodies {
+        if let Some(e) = model.element(*label) {
+            let highest = of.entry(*body).or_insert(0);
+            *highest = e.kind.dimension().max(*highest);
+        }
+    }
+    of
+}
+
 /// The part instance of each body.
 fn instances(model: &Model) -> BTreeMap<&str, &str> {
     let mut of = BTreeMap::new();
@@ -559,6 +578,16 @@ pub fn model_mass(model: &Model, by: &[MassBy], mass: MassKind) -> Result<ModelM
         return Err(Error::NotSupported(format!("{what} in axisymmetric models")));
     }
     let mut out = ModelMass::default();
+    let on_sets = model.sections().iter().map(|(name, s)| (&s.set, format!("section `{name}`")));
+    let weights = model.masses().iter().filter_map(|(name, m)| match &m.target {
+        Target::Set(set) => Some((set, format!("point mass `{name}`"))),
+        Target::ReferencePoint(_) => None,
+    });
+    for (set, what) in on_sets.chain(weights) {
+        if model.set(set).is_some_and(|s| s.stale.is_some()) {
+            out.stale_sets.entry(set.clone()).or_default().push(what);
+        }
+    }
     // Each element once, in the first section by name that has it.
     let mut owner: BTreeMap<u32, usize> = BTreeMap::new();
     let mut twice = BTreeSet::new();
@@ -577,6 +606,7 @@ pub fn model_mass(model: &Model, by: &[MassBy], mass: MassKind) -> Result<ModelM
 
     let items: Vec<(u32, &Carrier<'_>)> = owner.iter().filter_map(|(l, i)| Some((*l, sections.get(*i)?))).collect();
     let bodies = if by.iter().any(|by| *by != MassBy::Section) { bodies(model) } else { BTreeMap::new() };
+    let dimensions = if by.contains(&MassBy::BodyVolume) { dimensions(model, &bodies) } else { BTreeMap::new() };
     let instances = instances(model);
     let mut groups: BTreeMap<MassBy, BTreeMap<Option<&str>, ElementGroup>> = by.iter().map(|by| (*by, BTreeMap::new())).collect();
     let compute = |i: usize| {
@@ -609,6 +639,10 @@ pub fn model_mass(model: &Model, by: &[MassBy], mass: MassKind) -> Result<ModelM
             let name = match by {
                 MassBy::Section => Some(carrier.name),
                 MassBy::Body => body(),
+                MassBy::BodyVolume => {
+                    let dimension = model.element(*label).map(|e| e.kind.dimension());
+                    body().filter(|b| dimensions.get(b).copied() == dimension)
+                }
                 MassBy::Instance => body().and_then(|b| instances.get(b).copied()),
             };
             let group = groups.entry(name).or_default();

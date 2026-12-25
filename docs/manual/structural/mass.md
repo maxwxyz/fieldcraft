@@ -16,8 +16,9 @@ design or a scale to find a wrong density, thickness or unit before it reaches a
 | `principal_inertia`, `principal_axes` | the principal moments about the centre, smallest first, and the unit vector of each (right-handed; equal moments leave the axes free in their plane) |
 | `groups` | the same for each section, geometry body or part instance (`by`); `name` is `null` for elements that mesh no named body or instance |
 | `point_masses` | the same for each point mass definition, with the number of nodes it acts on |
-| `complete` | whether every element is counted, once and with a density |
+| `complete` | whether every element is counted, once, with a density and in the section it was given |
 | `without_density`, `without_section` | the elements left out: how many, and the labels of the first 100 |
+| `stale_sets` | the sets of sections and point masses that list labels of a mesh a remesh replaced: they name other elements now, so the sum is not complete. Define them again, by geometry if they are to follow a remesh |
 | `expected` | with `expected` given: the difference, the relative difference and `agrees` |
 | `design` | with a design open: its solid bodies beside their meshes |
 | `warnings` | what the sums leave out |
@@ -38,8 +39,10 @@ CAD geometry, and beside them those of the elements that mesh each body (`mesh_v
 `mesh_mass`, `mesh_center_of_mass`), with `volume_difference` and `mass_difference` as fractions of the
 design's and the `center_distance`. The design's mass is its volume times the density of the body's elements in
 the model (their mean, when the body has several materials), so it checks the mesh and not the
-density. Without a density there is a volume to compare and no mass or centre. The bodies that are
-meshed are also summed, and `without_mesh` names the others.
+density. Without a density there is a volume to compare and no mass or centre. Of a body meshed with
+solids and with shells on its faces or beams along its edges, only the solids are compared: the
+elements of the highest dimension. The bodies that are meshed are also summed, and `without_mesh` names the
+others (no mesh, or none with a section).
 
 ## What is counted
 

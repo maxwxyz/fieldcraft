@@ -93,6 +93,33 @@ fn every_unit_preset_shows_the_same_mass() {
     }
 }
 
+/// A unit of its own for a quantity (#1592): the numbers, their units and the bare numbers of the
+/// parameters are in it, and the inertia keeps the preset's until it is given one too.
+#[test]
+fn units_of_their_own_are_shown_and_read() {
+    let mut s = steel_block();
+    s.execute("model.units", &json!({"system": "mm-t-s-N-MPa", "overrides": {"mass": "g", "length": "cm", "density": "g/cm³"}})).unwrap();
+    let r = mass(&mut s, json!({"about": [10, 1, 1], "expected": {"mass": 628, "tolerance": 1e-9}}));
+    close(&r["mass"], &[628.0], 1e-12);
+    close(&r["center_of_mass"], &[10.0, 1.0, 1.0], 1e-12);
+    close(&r["volume"], &[80_000.0], 1e-12);
+    close(&r["inertia_about"], &[INERTIA[0], INERTIA[1], INERTIA[2], 0.0, 0.0, 0.0], 1e-12);
+    assert_eq!(r["units"], json!({"length": "cm", "mass": "g", "volume": "mm³", "rotary_inertia": "t·mm²"}));
+    assert_eq!(r["expected"]["agrees"], true, "{}", r["expected"]);
+
+    s.execute("model.units", &json!({"system": "mm-t-s-N-MPa", "overrides": {"mass": "lb", "volume": "cm³", "rotary_inertia": "g·cm²"}})).unwrap();
+    // A parameter with a unit is read in it, whatever the model shows.
+    let r = mass(&mut s, json!({"about": ["10 cm", "0.01 m", 10], "expected": {"mass": "0.628 kg", "tolerance": 1e-9}}));
+    let pounds = DisplaySystem::new(Preset::MmTonneS).with_override(Quantity::Mass, "lb").unwrap().express(Quantity::Mass, 0.628).unwrap();
+    close(&r["mass"], &[pounds], 1e-12);
+    close(&r["volume"], &[80.0], 1e-12);
+    // 628 g of 20 x 2 x 2 cm.
+    close(&r["inertia"], &[628.0 * 8.0 / 12.0, 628.0 * 404.0 / 12.0, 628.0 * 404.0 / 12.0, 0.0, 0.0, 0.0], 1e-12);
+    close(&r["inertia_about"], &numbers(&r["inertia"]), 1e-12);
+    assert_eq!(r["units"], json!({"length": "mm", "mass": "lb", "volume": "cm³", "rotary_inertia": "g·cm²"}));
+    assert_eq!(r["expected"]["agrees"], true, "{}", r["expected"]);
+}
+
 /// The values `solve.frequency` gives, with either mass matrix, to the last digit.
 #[test]
 fn a_frequency_solve_gives_the_same_mass() {
@@ -229,6 +256,35 @@ fn the_design_stands_beside_its_mesh() {
     close(&d["mesh_center_of_mass"], &numbers(&r["center_of_mass"]), 1e-12);
 }
 
+/// Beams along an edge of a body (`mesh.line.generate`) are elements of the body, and not the mesh
+/// of its volume: they do not stand beside the design's.
+#[test]
+fn stiffeners_on_a_body_are_not_its_volume() {
+    let (_dir, mut s) = scripted(json!([
+        {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 200, "width": 20, "height": 20, "body_name": "Bar"}},
+    ]));
+    s.execute("mesh.hex.generate", &json!({"body": "Bar", "size": 10})).unwrap();
+    s.execute("model.material.create", &json!({"name": "Steel", "density": 7.85e-9})).unwrap();
+    let solid: Vec<u32> = s.model.elements().keys().copied().collect();
+    s.execute("model.set.create", &json!({"name": "solid", "elements": solid})).unwrap();
+    s.execute("model.section.create", &json!({"name": "Solid", "set": "solid", "material": "Steel", "kind": {"type": "solid"}})).unwrap();
+    let edges = s.design.as_deref().unwrap().bodies[0].edges().unwrap();
+    let edge = edges.iter().find(|e| (e.length - 200.0).abs() < 1e-6).unwrap().name.clone();
+    s.execute("mesh.line.generate", &json!({"body": "Bar", "edges": [edge], "kind": "rod2"})).unwrap();
+    let rods: Vec<u32> = s.model.elements().keys().filter(|l| !solid.contains(l)).copied().collect();
+    s.execute("model.set.create", &json!({"name": "rods", "elements": rods})).unwrap();
+    s.execute("model.section.create", &json!({"name": "Rods", "set": "rods", "material": "Steel", "kind": {"type": "rod", "area": 100}})).unwrap();
+
+    let r = mass(&mut s, json!({"by": "body"}));
+    assert_eq!(r["complete"], true);
+    close(&r["mass"], &[1.25 * 6.28e-4], 1e-9);
+    close(&r["groups"][0]["volume"], &[100_000.0], 1e-9);
+    let bar = &r["design"]["bodies"][0];
+    close(&bar["mesh_volume"], &[80_000.0], 1e-9);
+    close(&bar["mass"], &[6.28e-4], 1e-9);
+    assert!(bar["volume_difference"].as_f64().unwrap().abs() < 1e-9 && bar["center_distance"].as_f64().unwrap() < 1e-6, "{bar}");
+}
+
 #[test]
 fn the_expected_mass_agrees_within_its_tolerance_only() {
     let mut s = steel_block();
@@ -273,6 +329,32 @@ fn what_is_missing_is_named_and_counted() {
     s.execute("model.material.delete", &json!({"name": "Epoxy"})).unwrap();
     let r = mass(&mut s, json!({}));
     assert_eq!((&r["without_density"], &r["without_section"]["count"]), (&json!([]), &json!(5)));
+}
+
+/// A section on labels whose mesh a remesh replaced (#1599) weighs other elements: the sum is not
+/// complete, agrees with nothing and says so, as `model.check` does.
+#[test]
+fn a_section_on_a_replaced_mesh_is_named() {
+    let (_dir, mut s) = scripted(json!([
+        {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 200, "width": 20, "height": 20, "body_name": "Bar"}},
+    ]));
+    s.execute("mesh.hex.generate", &json!({"body": "Bar", "size": 10})).unwrap();
+    s.execute("model.material.create", &json!({"name": "Steel", "density": 7.85e-9})).unwrap();
+    let labels: Vec<u32> = s.model.elements().keys().copied().collect();
+    s.execute("model.set.create", &json!({"name": "picked", "elements": labels})).unwrap();
+    s.execute("model.section.create", &json!({"name": "Bar", "set": "picked", "material": "Steel", "kind": {"type": "solid"}})).unwrap();
+    let expected = json!({"expected": {"mass": 6.28e-4, "tolerance": 0.01}});
+    assert_eq!(mass(&mut s, expected.clone())["expected"]["agrees"], true);
+
+    s.execute("mesh.hex.generate", &json!({"body": "Bar", "size": 20})).unwrap();
+    let r = mass(&mut s, expected);
+    assert_eq!((&r["complete"], &r["expected"]["agrees"]), (&json!(false), &json!(false)), "{r}");
+    assert_eq!(r["stale_sets"], json!(["picked"]));
+    let warnings = r["warnings"].to_string();
+    assert!(warnings.contains("set `picked` of section `Bar`") && warnings.contains("define it again"), "{warnings}");
+    s.execute("model.set.edit", &json!({"name": "picked", "geometry": [{"body": "Bar"}]})).unwrap();
+    let r = mass(&mut s, json!({}));
+    assert_eq!((&r["complete"], &r["stale_sets"]), (&json!(true), &json!([])));
 }
 
 /// `model.check` names a missing density when a load needs one, before any step does.

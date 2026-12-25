@@ -20,7 +20,7 @@ use crate::{CommandKind, CommandSpec, EngineError, Result, Session, units};
 pub const MASS: CommandSpec = CommandSpec {
     id: "model.mass",
     label: "Mass Properties",
-    params: r#"{"by"?: "section|body|instance", "about"?: [x, y, z], "expected"?: {"mass": 1.5, "tolerance": 0.01}, "mass"?: "consistent|lumped"} — mass, volume, centre of mass and inertia of the meshed model from its sections and densities; needs no step and no solution, changes nothing. An inertia tensor is [Ixx, Iyy, Izz, Ixy, Ixz, Iyz] about the centre of mass (`inertia_about`: about the point `about`), its products as tensor components, Ixy = −∫ x y dm, as in model.mass.create; `principal_inertia` are its principal moments, smallest first, about the unit vectors `principal_axes`. `by` adds the same for each section, body or part instance. Elements without a density or a section are named and left out of the sums (`complete` is then false). `expected`: a mass to compare with; `agrees` when the model is complete and its mass is within the fraction `tolerance` of it. `mass` is the mass matrix, as in solve.frequency, which gives the same mass and centre"#,
+    params: r#"{"by"?: "section|body|instance", "about"?: [x, y, z], "expected"?: {"mass": 1.5, "tolerance": 0.01}, "mass"?: "consistent|lumped"} — mass, volume, centre of mass and inertia of the meshed model from its sections and densities; needs no step and no solution, changes nothing. An inertia tensor is [Ixx, Iyy, Izz, Ixy, Ixz, Iyz] about the centre of mass (`inertia_about`: about the point `about`), its products as tensor components, Ixy = −∫ x y dm, as in model.mass.create; `principal_inertia` are its principal moments, smallest first, about the unit vectors `principal_axes`. `by` adds the same for each section, body or part instance. Elements without a density or a section are named and left out of the sums, and sets a remesh made out of date are named in `stale_sets` (`complete` is then false). `expected`: a mass to compare with; `agrees` when the model is complete and its mass is within the fraction `tolerance` of it. `mass` is the mass matrix, as in solve.frequency, which gives the same mass and centre"#,
     form: Some(super::forms::MODEL_MASS),
     kind: CommandKind::Model,
     requires: &[Requirement::Analysable],
@@ -48,7 +48,7 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let kind = opt::<MassKind>(p, "mass")?.unwrap_or_default();
     let design = s.design.as_deref();
-    let groupings: Vec<MassBy> = by.into_iter().chain(design.map(|_| MassBy::Body)).collect();
+    let groupings: Vec<MassBy> = by.into_iter().chain(design.map(|_| MassBy::BodyVolume)).collect();
     let m = model_mass(&s.model, &groupings, kind)?;
 
     let mut out = body(&m.total, about);
@@ -80,6 +80,7 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
     let materials: Vec<Value> = m.without_density.iter().map(|(name, labels)| json!({"material": name, "elements": listed(labels)})).collect();
     out.insert("without_density".into(), json!(materials));
     out.insert("without_section".into(), listed(&m.without_section));
+    out.insert("stale_sets".into(), m.stale_sets.keys().map(|s| json!(s)).collect());
     if let Some(e) = expected {
         let difference = m.total.mass() - e.mass;
         out.insert(
@@ -95,7 +96,7 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let mut warnings = warnings(&m);
     warnings.extend(s.mesh_outdated());
-    if let (Some(design), Some(meshes)) = (design, m.groups.get(&MassBy::Body)) {
+    if let (Some(design), Some(meshes)) = (design, m.groups.get(&MassBy::BodyVolume)) {
         out.insert("design".into(), beside_design(design, meshes, &mut warnings)?);
     }
     out.insert("warnings".into(), json!(warnings));
@@ -197,6 +198,12 @@ fn warnings(m: &ModelMass) -> Vec<String> {
     if !m.in_two_sections.is_empty() {
         let l = &m.in_two_sections;
         out.push(format!("{} elements are in more than one section ({}): each is counted once, in the first by name", l.len(), labels(l)));
+    }
+    for (set, users) in &m.stale_sets {
+        out.push(format!(
+            "set `{set}` of {} lists labels of a mesh that a remesh replaced: other elements are counted; define it again (by geometry, which follows a remesh)",
+            users.join(", ")
+        ));
     }
     if m.fluid_cells > 0 {
         out.push(format!("{} cells of fluid regions are not structure and are not counted", m.fluid_cells));

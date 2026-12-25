@@ -918,8 +918,8 @@ pub(crate) fn reaction_sets(s: &Session, step: &str, p: &Value) -> Result<Vec<St
                 .collect::<Result<_>>()?
         }
         None => {
-            let steps: Vec<&str> = s.model.combination(step).map_or_else(|| vec![step], |c| c.steps().collect());
-            let mut names: Vec<String> = steps
+            let mut names: Vec<String> = s
+                .steps_of(step)
                 .into_iter()
                 .filter_map(|name| s.model.step(name))
                 .flat_map(|st| &st.boundary_conditions)
@@ -992,11 +992,7 @@ fn export_vtu(s: &mut Session, p: &Value) -> Result<Value> {
         Some("pvd") => true,
         _ => return Err(EngineError::Params("`path` must end in .vtu (one file) or .pvd (a series of .vtu files)".into())),
     };
-    let r = match s.latest_result(&step) {
-        Some((_, false)) => return Err(EngineError::Params(s.stale_message(&step))),
-        Some((r, true)) => std::sync::Arc::clone(r),
-        None => return Err(EngineError::Params(format!("step `{step}` has no result; solve it first"))),
-    };
+    let r = super::path::current_result(s, &step)?;
     let frames = |n: usize, what: &str| -> Result<Vec<State>> {
         let last = n.checked_sub(1).ok_or_else(|| EngineError::Params(format!("step `{step}` has no {what}")))?;
         Ok(if series && !last_only { (0..n).map(State::Frame).collect() } else { vec![State::Frame(last)] })
@@ -1323,9 +1319,7 @@ fn export_csv(s: &mut Session, p: &Value) -> Result<Value> {
             let r = reactions(s, p)?;
             if r.get("stale").and_then(Value::as_bool).unwrap_or(false) {
                 let step = r.get("step").and_then(Value::as_str).unwrap_or_default();
-                return Err(EngineError::Params(format!(
-                    "the result of step `{step}` is stale (the model changed since it was solved); solve it again"
-                )));
+                return Err(EngineError::Params(s.stale_message(step)));
             }
             let mut r = r;
             crate::units::convert_reply("results.reactions", &mut r, crate::units::si(), &display)?;
@@ -1665,7 +1659,7 @@ mod tests {
         }
         s.execute("mesh.node.add", &json!({"label": 9999, "xyz": [50, 50, 50]})).unwrap();
         let e = s.execute("results.export.vtu", &json!({"step": "Load", "path": none})).unwrap_err().to_string();
-        assert!(e.contains("the model changed since step `Load` was solved"), "{e}");
+        assert!(e.contains("step `Load` is stale (the model changed since it was solved)"), "{e}");
         assert!(!dir.join("none.vtu").exists() && !dir.join("x.vtk").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }

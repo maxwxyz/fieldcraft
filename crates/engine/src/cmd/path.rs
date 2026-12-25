@@ -139,8 +139,9 @@ pub(super) fn current_result(s: &Session, step: &str) -> Result<Arc<StepResult>>
 
 /// The path index of `step`'s current `result` (cached while the result and its definition last).
 pub(super) fn path_index(s: &mut Session, step: &str, result: &Arc<StepResult>) -> Result<Arc<crate::path::Index>> {
-    // A combination is on the nodes of each of its steps.
-    let solved = s.model.combination(step).and_then(|c| c.steps().next()).unwrap_or(step);
+    // A combination is on the nodes of its steps, so it reads the first one's index.
+    let first = s.model.combination(step).and_then(|c| c.steps().next()).and_then(|first| Some((first, &s.results.get(first)?.1)));
+    let (solved, result) = first.unwrap_or((step, result));
     let definition = s
         .result_inputs
         .get(solved)

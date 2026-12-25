@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use crate::tests::TempDir;
 use crate::{Session, StepResult};
 
 fn run(s: &mut Session, id: &str, params: Value) -> Value {
@@ -65,14 +66,6 @@ fn solved() -> Session {
     s
 }
 
-/// A temporary folder of its own.
-fn folder(tag: &str) -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!("fieldcraft-combination-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    d
-}
-
 /// The combination is the direct solution of both loads to 1e-10, and its von Mises stress at the
 /// corner is above the larger one of the two steps (what an envelope of them shows).
 #[test]
@@ -129,8 +122,8 @@ fn factors_of_one_and_zero() {
 #[test]
 fn results_commands_take_a_combinations_name() {
     let mut s = solved();
-    let dir = folder("commands");
-    let file = |name: &str| dir.join(name).to_string_lossy().into_owned();
+    let dir = TempDir::new();
+    let file = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
     // Nothing is formed, and nothing shown is changed, until a command asks for it.
     assert!(s.combined.is_empty());
     let shown = run(&mut s, "results.contour", json!({"step": "Sum", "field": "von_mises"}));
@@ -154,16 +147,16 @@ fn results_commands_take_a_combinations_name() {
             p[k] = v.clone();
         }
         run(&mut s, "results.export.csv", p);
-        assert!(std::fs::read_to_string(dir.join(format!("{what}.csv"))).unwrap().lines().count() > 1);
+        assert!(std::fs::read_to_string(dir.path().join(format!("{what}.csv"))).unwrap().lines().count() > 1);
     }
-    assert!(std::fs::read_to_string(dir.join("sum.vtu")).unwrap().contains("displacement"));
+    assert!(std::fs::read_to_string(dir.path().join("sum.vtu")).unwrap().contains("displacement"));
     // Forms offer it beside the steps, and a wrong name's message lists it.
     assert_eq!(s.names(crate::schema::Collection::SolvedStep), ["S0", "S1", "Sum"]);
     assert!(refused(&mut s, "results.contour", json!({"step": "Nope", "field": "von_mises"})).contains("solved steps: S0, S1, Sum"));
     // Commands for other kinds of steps refuse it like a static step.
     run(&mut s, "model.step.create", json!({"name": "Modes", "procedure": {"type": "frequency", "modes": 1}, "boundary_conditions": ["clamp"]}));
     run(&mut s, "solve.run", json!({}));
-    let e = refused(&mut s, "results.mode", json!({"step": "Sum"}));
+    let e = refused(&mut s, "results.modes", json!({"step": "Sum"}));
     assert!(e.contains("`Sum` is not a frequency"), "{e}");
     assert!(refused(&mut s, "results.fatigue", json!({"step": "Sum"})).contains("`Sum` is a load combination"));
     // What the display and the plot show stays; the steps keep their own results.
@@ -172,7 +165,6 @@ fn results_commands_take_a_combinations_name() {
     run(&mut s, "results.contour", json!({"step": "S0", "field": "von_mises"}));
     run(&mut s, "results.path", json!({"step": "S0", "field": "von_mises", "points": [[50, 0, 0], [50, 20, 0]]}));
     assert!(s.combined.is_empty(), "nothing shows it any more");
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// It is stale as soon as one of its steps is, current again when the edit is undone, and formed
@@ -202,6 +194,7 @@ fn a_combination_is_as_current_as_its_steps() {
         ("results.path", json!({"step": "Sum", "field": "von_mises", "points": [[50, 0, 0], [50, 20, 0]]})),
         ("results.linearize", json!({"step": "Sum", "from": [100, 0, 10], "to": [100, 20, 10]})),
         ("results.export.vtu", json!({"step": "Sum", "path": std::env::temp_dir().join("never.vtu").to_string_lossy()})),
+        ("results.export.csv", json!({"what": "reactions", "step": "Sum", "path": std::env::temp_dir().join("never.csv").to_string_lossy()})),
     ] {
         assert!(refused(&mut s, id, p).contains("combination `Sum` is stale"), "{id}");
     }
@@ -235,8 +228,8 @@ fn an_unsolved_step_is_named() {
 #[test]
 fn files_keep_the_terms_only() {
     let mut s = solved();
-    let dir = folder("files");
-    let (with, without) = (dir.join("with.fieldcraft"), dir.join("without.fieldcraft"));
+    let dir = TempDir::new();
+    let (with, without) = (dir.path().join("with.fieldcraft"), dir.path().join("without.fieldcraft"));
     let path = |p: &std::path::Path| json!({"path": p.to_string_lossy()});
     run(&mut s, "results.contour", json!({"step": "Sum", "field": "von_mises"}));
     run(&mut s, "view.save", json!({"name": "Both"}));
@@ -255,7 +248,6 @@ fn files_keep_the_terms_only() {
     run(&mut s, "file.save_as", path(&without));
     let size = |p: &std::path::Path| std::fs::metadata(p).unwrap().len();
     assert!(size(&with) < size(&without) + 2_000, "{} and {}: no second copy of the results", size(&with), size(&without));
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// A view waiting for a combination is shown once its last step is solved.

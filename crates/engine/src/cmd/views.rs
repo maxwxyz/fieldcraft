@@ -238,9 +238,7 @@ fn apply_saved(s: &mut Session, name: &str, restore_camera: bool) -> Result<Valu
     let mut pending = false;
     if let Some(r) = &view.results {
         // A combination that cannot be formed yet waits for its steps like an unsolved step.
-        if s.model.combination(&r.step).is_some() {
-            let _ = s.combine(&r.step);
-        }
+        let _ = s.combine(&r.step);
         if s.latest_result(&r.step).is_some() {
             for (id, params) in setup_commands(r) {
                 if let Err(e) = run_in(s, id, &params, &view.units) {
@@ -273,7 +271,7 @@ fn apply_saved(s: &mut Session, name: &str, restore_camera: bool) -> Result<Valu
 pub(crate) fn show_pending(s: &mut Session, step: &str) {
     let Some(name) = s.pending_view.clone() else { return };
     let Some(wanted) = s.view.saved(&name).and_then(|v| v.results.as_ref()).map(|r| r.step.clone()) else { return };
-    if wanted == step || (s.model.combination(&wanted).is_some_and(|c| c.uses(step)) && s.combine(&wanted).is_ok()) {
+    if wanted == step || (s.steps_of(&wanted).contains(&step) && s.combine(&wanted).is_ok()) {
         let _ = show(s, &name);
     }
 }

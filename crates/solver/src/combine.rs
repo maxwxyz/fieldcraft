@@ -13,8 +13,6 @@
 //! ([`fieldcraft_model::Model::superposable`]); this module refuses results that do not match
 //! each other (other nodes or elements) or are not proportional to their loads.
 
-use fieldcraft_fem::pipe::PipeStress;
-
 use crate::{Error, Result, StaticResult};
 
 /// `Σ factor · result` over `terms`, as the result of `name`. The terms are added in their order,
@@ -27,27 +25,16 @@ pub fn combine(name: &str, terms: &[(&StaticResult, f64)]) -> Result<StaticResul
             return Err(Error::Invalid(format!("the factor of step `{}` is not finite", r.step)));
         }
         proportional(r)?;
-        matching(first, r)?;
-    }
-    let mut taken = terms.iter().filter(|(_, factor)| *factor != 0.0);
-    let mut sum = first.clone();
-    sum.step = name.to_string();
-    let mut finite = true;
-    match taken.next() {
-        None => each(&mut sum, first, |s, _| *s = 0.0),
-        Some(&(r, factor)) => {
-            each(&mut sum, r, |s, v| {
-                *s = factor * v;
-                finite &= s.is_finite();
-            });
-            sum.warnings.clone_from(&r.warnings);
+        if !std::ptr::eq(first, r) {
+            matching(first, r)?;
         }
     }
-    for &(r, factor) in taken {
-        each(&mut sum, r, |s, v| {
-            *s += factor * v;
-            finite &= s.is_finite();
-        });
+    let taken: Vec<(&StaticResult, f64)> = terms.iter().copied().filter(|(_, factor)| *factor != 0.0).collect();
+    let (base, scale) = taken.first().copied().unwrap_or((first, 0.0));
+    let mut sum = StaticResult { step: name.to_string(), ..base.clone() };
+    each(&mut sum, base, |s, v| *s = if scale == 0.0 { 0.0 } else { scale * v });
+    for &(r, factor) in taken.iter().skip(1) {
+        each(&mut sum, r, |s, v| *s += factor * v);
         for w in &r.warnings {
             if !sum.warnings.contains(w) {
                 sum.warnings.push(w.clone());
@@ -56,32 +43,17 @@ pub fn combine(name: &str, terms: &[(&StaticResult, f64)]) -> Result<StaticResul
     }
     // A pipe's wall stresses are in a step's result only when a pipe pressure acts in it, so a
     // step without one does not say what it adds to the axial stress.
-    let mut partial = false;
-    for (i, beam) in sum.beams.iter_mut().enumerate() {
-        let walls: Vec<(Option<PipeStress>, f64)> =
-            terms.iter().filter(|(_, factor)| *factor != 0.0).map(|(r, factor)| (r.beams.get(i).and_then(|b| b.pipe), *factor)).collect();
-        beam.pipe = combined_wall(&walls);
-        partial |= beam.pipe.is_none() && walls.iter().any(|(w, _)| w.is_some());
-        finite &= beam.pipe.is_none_or(|w| [w.radial, w.hoop, w.axial].iter().flatten().all(|v| v.is_finite()));
-    }
-    if partial {
+    if taken.iter().any(|(r, _)| r.beams.iter().zip(&sum.beams).any(|(b, s)| b.pipe.is_some() && s.pipe.is_none())) {
         sum.warnings.push("the wall stresses of pipes are left out: a pipe pressure acts in some of the combined steps only".into());
     }
     sum.von_mises = sum.stress.iter().map(fieldcraft_fem::von_mises).collect();
-    if !finite || sum.von_mises.iter().any(|v| !v.is_finite()) {
+    // Once out of range, a sum stays there.
+    let mut finite = sum.von_mises.iter().all(|v| v.is_finite());
+    each(&mut sum, base, |s, _| finite &= s.is_finite());
+    if !finite {
         return Err(Error::Invalid("the combined result is beyond the range of floating-point numbers: use smaller factors".into()));
     }
     Ok(sum)
-}
-
-/// The wall stresses of one pipe, added with factors; `None` when a term has none.
-fn combined_wall(terms: &[(Option<PipeStress>, f64)]) -> Option<PipeStress> {
-    let add = |s: [f64; 2], v: [f64; 2]| [s[0] + v[0], s[1] + v[1]];
-    let mut walls = terms.iter().map(|(wall, factor)| {
-        wall.map(|w| PipeStress { radial: w.radial.map(|v| factor * v), hoop: w.hoop.map(|v| factor * v), axial: w.axial.map(|v| factor * v) })
-    });
-    let first = walls.next()??;
-    walls.try_fold(first, |s, w| w.map(|w| PipeStress { radial: add(s.radial, w.radial), hoop: add(s.hoop, w.hoop), axial: add(s.axial, w.axial) }))
 }
 
 /// Refuse a result with a part that is not proportional to its loads.
@@ -125,8 +97,8 @@ fn matching(a: &StaticResult, b: &StaticResult) -> Result<()> {
 }
 
 /// Every number of `sum` that adds linearly, with its partner in `r` (a result on the same nodes
-/// and elements, see [`matching`]). The pipes' wall stresses and the von Mises stress are not
-/// among them.
+/// and elements, see [`matching`]); the von Mises stress is not among them. The wall stresses of a
+/// pipe stay only where both have them.
 fn each(sum: &mut StaticResult, r: &StaticResult, mut op: impl FnMut(&mut f64, f64)) {
     // Every field is named, so a new one cannot be forgotten here.
     let StaticResult {
@@ -179,6 +151,12 @@ fn each(sum: &mut StaticResult, r: &StaticResult, mut op: impl FnMut(&mut f64, f
     }
     for (to, from) in beams.iter_mut().zip(&r.beams) {
         rows(&mut to.forces.ends, &from.forces.ends, op);
+        to.pipe = to.pipe.zip(from.pipe).map(|(mut wall, w)| {
+            for (to, from) in [(&mut wall.radial, &w.radial), (&mut wall.hoop, &w.hoop), (&mut wall.axial, &w.axial)] {
+                rows(std::slice::from_mut(to), std::slice::from_ref(from), op);
+            }
+            wall
+        });
     }
     for (to, from) in reference_points.iter_mut().zip(&r.reference_points) {
         rows(std::slice::from_mut(&mut to.displacement), std::slice::from_ref(&from.displacement), op);

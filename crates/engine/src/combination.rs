@@ -6,7 +6,7 @@
 //! plot shows it: the session and its files keep the steps' results only. It is stale as soon as
 //! one of the steps is, and current again when they are.
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use fieldcraft_model::{Combination, Term};
 use fieldcraft_solver::{StaticResult, StepResult as Implicit};
@@ -19,8 +19,8 @@ use crate::{EngineError, Result, Session, StepResult};
 #[derive(Debug, Clone)]
 pub(crate) struct Combined {
     terms: Vec<Term>,
-    /// The steps' results, in the terms' order.
-    parts: Vec<Arc<StepResult>>,
+    /// The steps' results, in the terms' order: to tell them from later ones, not to keep them.
+    parts: Vec<Weak<StepResult>>,
     /// Formed while every part was current, so the model said whether the steps may be added.
     /// One formed from a stale part is only shown as stale.
     checked: bool,
@@ -40,17 +40,21 @@ fn addable(r: &StepResult) -> Result<&StaticResult> {
 }
 
 impl Session {
+    /// The steps whose results `name` stands for: a combination's, or the step itself.
+    pub(crate) fn steps_of<'a>(&'a self, name: &'a str) -> Vec<&'a str> {
+        self.model.combination(name).map_or_else(|| vec![name], |c| c.steps().collect())
+    }
+
     /// The latest results of a combination's steps, in the terms' order, and whether all are
     /// current.
-    fn combination_parts(&self, combination: &Combination) -> Result<(Vec<&Arc<StepResult>>, bool)> {
+    fn combination_parts(&self, combination: &Combination) -> Result<(Vec<(&Arc<StepResult>, &StaticResult)>, bool)> {
         let mut parts = Vec::with_capacity(combination.terms.len());
         let mut current = true;
         for step in combination.steps() {
             let (revision, r) =
                 self.results.get(step).ok_or_else(|| EngineError::Params(format!("step `{step}` has no result; solve it first (solve.run)")))?;
-            addable(r)?;
+            parts.push((r, addable(r)?));
             current &= *revision == self.revision;
-            parts.push(r);
         }
         Ok((parts, current))
     }
@@ -78,12 +82,11 @@ impl Session {
         if current {
             self.model.superposable(combination).map_err(|e| of(e.into()))?;
         }
-        let terms: Vec<(&StaticResult, f64)> =
-            parts.iter().zip(&combination.terms).map(|(r, t)| Ok((addable(r)?, t.factor))).collect::<Result<_>>()?;
+        let terms: Vec<(&StaticResult, f64)> = parts.iter().zip(&combination.terms).map(|((_, r), t)| (*r, t.factor)).collect();
         let sum = fieldcraft_solver::combine(name, &terms).map_err(|e| of(e.into()))?;
         let formed = Combined {
             terms: combination.terms.clone(),
-            parts: parts.into_iter().cloned().collect(),
+            parts: parts.iter().map(|(r, _)| Arc::downgrade(r)).collect(),
             checked: current,
             result: Arc::new(StepResult::Implicit(Implicit::Static(sum))),
         };
@@ -132,7 +135,9 @@ impl Session {
         self.combined.retain(|name, _| shown.contains(name));
         for name in shown {
             // One that cannot be formed now shows nothing; a command that names it says why.
-            let _ = self.combine(&name);
+            if self.combine(&name).is_err() {
+                self.combined.remove(&name);
+            }
         }
     }
 
@@ -147,19 +152,20 @@ impl Session {
     /// Why the result of `name`, a step or a combination, is stale.
     pub(crate) fn stale_message(&self, name: &str) -> String {
         let stale = |step: &&str| self.results.get(*step).is_some_and(|(revision, _)| *revision != self.revision);
-        match self.model.combination(name).and_then(|c| c.steps().find(stale)) {
-            Some(step) => {
+        match self.steps_of(name).into_iter().find(stale) {
+            Some(step) if step != name => {
                 format!("combination `{name}` is stale (the model changed since its step `{step}` was solved); solve the step again")
             }
-            None => format!("the result of step `{name}` is stale (the model changed since it was solved); solve it again"),
+            _ => format!("the result of step `{name}` is stale (the model changed since it was solved); solve it again"),
         }
     }
 }
 
 impl Combined {
     /// Whether it is the sum `combination` asks for, of the results `parts`.
-    fn is_of(&self, combination: &Combination, parts: &[&Arc<StepResult>]) -> bool {
-        self.terms == combination.terms && self.parts.len() == parts.len() && self.parts.iter().zip(parts).all(|(a, b)| Arc::ptr_eq(a, b))
+    fn is_of(&self, combination: &Combination, parts: &[(&Arc<StepResult>, &StaticResult)]) -> bool {
+        // One part per term.
+        self.terms == combination.terms && self.parts.iter().zip(parts).all(|(a, (b, _))| std::ptr::eq(a.as_ptr(), Arc::as_ptr(b)))
     }
 }
 

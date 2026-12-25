@@ -5,6 +5,7 @@
 use fieldcraft_model::Combination;
 use serde_json::{Value, json};
 
+use super::define::fields;
 use super::name;
 use crate::requirement::Requirement;
 use crate::{CommandKind, CommandSpec, EngineError, Result, Session};
@@ -30,16 +31,11 @@ pub const DELETE: CommandSpec = CommandSpec {
 };
 
 fn create(s: &mut Session, p: &Value) -> Result<Value> {
-    let name = name(p)?.to_string();
-    let mut fields = p.as_object().cloned().ok_or_else(|| EngineError::Params("the parameters are a JSON object".into()))?;
-    fields.remove("name");
-    let c: Combination = serde_json::from_value(Value::Object(fields)).map_err(|e| EngineError::Params(format!("combination: {e}")))?;
-    let terms = c.terms.len();
-    s.model.add_combination(&name, c)?;
-    if let Some(c) = s.model.combination(&name) {
-        s.model.superposable(c).map_err(|e| EngineError::context(format!("combination `{name}`"), e))?;
-    }
-    Ok(json!({"name": name, "terms": terms}))
+    let name = name(p)?;
+    let c: Combination = fields(p, "combination")?;
+    s.model.add_combination(name, c.clone())?;
+    s.model.superposable(&c).map_err(|e| EngineError::context(format!("combination `{name}`"), e))?;
+    Ok(json!({"name": name, "terms": c.terms.len()}))
 }
 
 fn delete(s: &mut Session, p: &Value) -> Result<Value> {

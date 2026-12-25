@@ -14,12 +14,14 @@
 //! part that does not follow the load (an initial stress, a thermal strain), which a factor would
 //! scale without the user seeing it.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::bcs::{canonical_sign, snapped};
 use crate::{
-    BoundaryCondition, Error, InitialField, Load, Model, Procedure, Resolved, Result, Step, Target, context, finite, insert_new, remove_existing,
+    BoundaryCondition, Error, InitialField, Load, Model, Procedure, Resolved, Result, Step, context, finite, insert_new, remove_existing, short,
 };
 
 /// The most steps one combination adds.
@@ -69,12 +71,12 @@ impl Combination {
         }
         let mut seen = BTreeSet::new();
         for t in &self.terms {
-            finite(&format!("the factor of step `{}`", shown(&t.step)), t.factor)?;
+            finite(&format!("the factor of step `{}`", short(&t.step)), t.factor)?;
             if t.factor.abs() > MAX_FACTOR {
-                return Err(Error::Invalid(format!("the factor {} of step `{}` is beyond ±{MAX_FACTOR:e}", t.factor, shown(&t.step))));
+                return Err(Error::Invalid(format!("the factor {} of step `{}` is beyond ±{MAX_FACTOR:e}", t.factor, short(&t.step))));
             }
             if !seen.insert(t.step.as_str()) {
-                return Err(Error::Invalid(format!("step `{}` is listed twice: give it once, with the sum of its factors", shown(&t.step))));
+                return Err(Error::Invalid(format!("step `{}` is listed twice: give it once, with the sum of its factors", short(&t.step))));
             }
         }
         if self.note.chars().count() > MAX_NOTE || self.note.chars().any(|c| c.is_control() && c != '\n') {
@@ -84,17 +86,12 @@ impl Combination {
     }
 }
 
-/// A name from the parameters, cut to the length a name may have.
-fn shown(name: &str) -> String {
-    name.chars().take(crate::MAX_NAME_LEN).collect()
-}
-
 /// The words for the global degrees of freedom 1 to 6.
 const DOF_WORDS: [&str; 6] = ["along X", "along Y", "along Z", "about X", "about Y", "about Z"];
 
-/// A direction a support holds at a node: a unit vector, and whether the support holds the
-/// rotations that go with a symmetry plane too.
-type Direction = ([f64; 3], bool);
+/// A direction a support holds at a node: a unit vector (as bits, to compare), and whether the
+/// support holds the rotations that go with a symmetry plane too.
+type Direction = ([u64; 3], bool);
 
 /// What a step's boundary conditions hold, without the values they give: the global degrees of
 /// freedom by node (bit i is degree of freedom i + 1) and the other directions (inclined symmetry
@@ -102,14 +99,15 @@ type Direction = ([f64; 3], bool);
 #[derive(Default)]
 struct Held {
     dofs: BTreeMap<u32, u8>,
-    directions: BTreeMap<u32, Vec<Direction>>,
+    directions: BTreeMap<u32, BTreeSet<Direction>>,
 }
 
-/// `n` or `-n`, whichever has its first non-zero component positive: both hold the same motion.
-fn one_sign(n: [f64; 3]) -> [f64; 3] {
-    let first = n.iter().copied().find(|c| *c != 0.0).unwrap_or(0.0);
+/// The unit vector `n` or `-n`, one of the two for both: they hold the same motion.
+fn one_sign(n: [f64; 3]) -> [u64; 3] {
+    let n = snapped(n);
+    let sign = canonical_sign(n);
     // Adding zero makes a negative zero a positive one.
-    if first < 0.0 { n.map(|c| 0.0 - c) } else { n.map(|c| c + 0.0) }
+    n.map(|c| (sign * c + 0.0).to_bits())
 }
 
 impl Model {
@@ -155,7 +153,7 @@ impl Model {
 
     /// Step `name`, which must be a linear static one.
     fn linear_static(&self, name: &str) -> Result<&Step> {
-        let step = self.step(name).ok_or_else(|| Error::NotFound(format!("step `{}`", shown(name))))?;
+        let step = self.step(name).ok_or_else(|| Error::NotFound(format!("step `{}`", short(name))))?;
         if !matches!(step.procedure, Procedure::Static {}) {
             return Err(Error::Invalid(format!(
                 "step `{name}` is a {} step: only linear static steps are added (their results are proportional to their loads)",
@@ -170,17 +168,21 @@ impl Model {
     /// error names the step and the reason. Prescribed displacements may differ between the
     /// steps: they are loads like the others, taken with the step's factor.
     pub fn superposable(&self, combination: &Combination) -> Result<()> {
+        self.superposable_on(combination, || Cow::Owned(self.resolve_supports(combination)))
+    }
+
+    /// [`Model::superposable`] with the resolved sets at hand, asked for only when the steps have
+    /// different boundary conditions.
+    pub(crate) fn superposable_on<'r>(&self, combination: &Combination, resolved: impl FnOnce() -> Cow<'r, Resolved>) -> Result<()> {
         if let Some(contact) = self.contacts.keys().next() {
             return Err(Error::Invalid(format!(
                 "contact `{contact}` acts in every step, and what it transmits is not proportional to the load: a model with contacts has no linear static results to add"
             )));
         }
-        let mut first: Option<(&str, Held)> = None;
-        let rotating = self.rotating_nodes();
+        let mut steps = Vec::with_capacity(combination.terms.len());
         for name in combination.steps() {
             let step = self.linear_static(name)?;
-            let thermal = |l: &&String| matches!(self.load(l), Some(Load::Temperature { .. } | Load::TemperatureField { .. }));
-            if let Some(load) = step.loads.iter().find(thermal) {
+            if let Some(load) = step.loads.iter().find(|l| self.load(l).is_some_and(Load::is_temperature)) {
                 return Err(Error::Invalid(format!(
                     "step `{name}` has a thermal strain (load `{load}`): not supported yet in a combination, whose factor would scale it"
                 )));
@@ -190,51 +192,63 @@ impl Model {
                     "step `{name}` starts from an initial stress (initial field `{field}`): not supported yet in a combination, whose factor would scale it"
                 )));
             }
-            let held = self.held(step, &rotating)?;
-            match &first {
-                None => first = Some((name, held)),
-                Some((other, reference)) => {
-                    if let Some(why) = self.held_apart((other, reference), (name, &held)) {
-                        return Err(Error::Invalid(format!(
-                            "steps `{other}` and `{name}` hold different degrees of freedom ({why}): the sum of their results solves neither support"
-                        )));
-                    }
-                }
+            steps.push(step);
+        }
+        // Steps with the same boundary conditions hold the same: nothing to compare on the mesh.
+        let Some((first, others)) = steps.split_first() else { return Ok(()) };
+        if others.iter().all(|s| s.boundary_conditions == first.boundary_conditions) {
+            return Ok(());
+        }
+        let resolved = resolved();
+        let rotating = self.rotational_nodes(|l| resolved.planar.contains_key(&l));
+        let reference = self.held(first, &resolved, &rotating)?;
+        for step in others.iter().filter(|s| s.boundary_conditions != first.boundary_conditions) {
+            let held = self.held(step, &resolved, &rotating)?;
+            if let Some(why) = held_apart(&resolved, (&first.name, &reference), (&step.name, &held)) {
+                return Err(Error::Invalid(format!(
+                    "steps `{}` and `{}` hold different degrees of freedom ({why}): the sum of their results solves neither support",
+                    first.name, step.name
+                )));
             }
         }
         Ok(())
     }
 
+    /// What [`Model::held`] reads of the model resolved against its mesh: the sets the steps of
+    /// `combination` hold and those of the 2D sections.
+    fn resolve_supports(&self, combination: &Combination) -> Resolved {
+        let supports = combination.steps().filter_map(|s| self.step(s)).flat_map(|s| &s.boundary_conditions);
+        let supported = supports.filter_map(|name| self.boundary_conditions.get(name)?.target().set());
+        let planar = self.sections.values().filter(|s| s.kind.extent().is_some()).map(|s| s.set.as_str());
+        let names: BTreeSet<&str> = supported.chain(planar).collect();
+        let sets = names.into_iter().filter_map(|name| Some((name.to_string(), self.resolve_set_partial(name)?))).collect();
+        Resolved {
+            planar: self.planar_elements(&sets),
+            twist: self.sections.values().any(|s| s.kind.twist()),
+            reference_point_nodes: self.reference_point_nodes(),
+            sets,
+            ..Resolved::default()
+        }
+    }
+
     /// What step `step` holds on the mesh as it is. The degrees of freedom a node does not have
     /// are left out: rotations where no shell or beam ends (`rotating`), and motion out of the
     /// plane of a 2D model.
-    fn held(&self, step: &Step, rotating: &BTreeSet<u32>) -> Result<Held> {
-        let planar = self.sections.values().any(|s| s.kind.extent().is_some());
-        let twist = self.sections.values().any(|s| s.kind.twist());
-        let in_plane: u8 = match (planar, twist) {
+    fn held(&self, step: &Step, resolved: &Resolved, rotating: &BTreeSet<u32>) -> Result<Held> {
+        let in_plane: u8 = match (resolved.is_planar(), resolved.twist) {
             (false, _) => 0b111_111,
             (true, false) => 0b100_011,
             (true, true) => 0b100_111,
         };
-        let mut resolved = Resolved { reference_point_nodes: self.reference_point_nodes(), ..Resolved::default() };
         let points: BTreeSet<u32> = resolved.reference_point_nodes.values().copied().collect();
         let exists = |node: u32| if rotating.contains(&node) || points.contains(&node) { in_plane } else { in_plane & 0b000_111 };
         let mut held = Held::default();
         for name in &step.boundary_conditions {
             let Some(bc) = self.boundary_conditions.get(name) else { continue };
-            if let Target::Set(set) = bc.target()
-                && !resolved.sets.contains_key(set)
-                && let Some(r) = self.resolve_set_partial(set)
-            {
-                resolved.sets.insert(set.clone(), r);
-            }
-            let mask = (1u8..=6).filter(|dof| bc.value(*dof).is_some()).fold(0u8, |m, dof| m | (1 << (dof - 1)));
-            if mask != 0 {
-                for &node in resolved.target_nodes(bc.target()) {
-                    let mask = mask & exists(node);
-                    if mask != 0 {
-                        *held.dofs.entry(node).or_default() |= mask;
-                    }
+            for &node in resolved.target_nodes(bc.target()) {
+                let mask = bc.dofs().bits() & exists(node);
+                if mask != 0 {
+                    *held.dofs.entry(node).or_default() |= mask;
                 }
             }
             if let BoundaryCondition::Symmetry { target, plane } = bc
@@ -242,57 +256,47 @@ impl Model {
             {
                 for &node in resolved.target_nodes(target) {
                     let rotates = exists(node) & 0b111_000 != 0;
-                    held.directions.entry(node).or_default().push((one_sign(n), rotates));
+                    held.directions.entry(node).or_default().insert((one_sign(n), rotates));
                 }
             }
-            if bc.holds_directions() {
-                let directions = bc.held_directions(self, &resolved).map_err(|e| context("boundary condition", name, e))?;
-                for d in directions.held {
-                    held.directions.entry(d.node).or_default().push((one_sign(d.direction), false));
-                }
+            for d in bc.held_directions(self, resolved).map_err(|e| context("boundary condition", name, e))?.held {
+                held.directions.entry(d.node).or_default().insert((one_sign(d.direction), false));
             }
-        }
-        for directions in held.directions.values_mut() {
-            directions.sort_by(|(a, r), (b, q)| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])).then(a[2].total_cmp(&b[2])).then(r.cmp(q)));
-            directions.dedup();
         }
         Ok(held)
     }
+}
 
-    /// The first place where two steps hold different motion, in words; `None` when they hold
-    /// the same.
-    fn held_apart(&self, a: (&str, &Held), b: (&str, &Held)) -> Option<String> {
-        let place = |node: u32| match self.reference_point_nodes().into_iter().find(|(_, label)| *label == node) {
-            Some((name, _)) => format!("reference point `{name}`"),
-            None => format!("node {node}"),
-        };
-        let nodes: BTreeSet<u32> = a.1.dofs.keys().chain(b.1.dofs.keys()).copied().collect();
-        for node in nodes {
-            let (x, y) = (a.1.dofs.get(&node).copied().unwrap_or(0), b.1.dofs.get(&node).copied().unwrap_or(0));
-            if x == y {
-                continue;
-            }
-            let bit = (x ^ y).trailing_zeros();
-            let (with, without) = if x & (1 << bit) != 0 { (a.0, b.0) } else { (b.0, a.0) };
-            let word = usize::try_from(bit).ok().and_then(|k| DOF_WORDS.get(k)).copied().unwrap_or("in a direction");
+/// The first place where two steps, each with its name, hold different motion, in words; `None`
+/// when they hold the same.
+fn held_apart(resolved: &Resolved, a: (&str, &Held), b: (&str, &Held)) -> Option<String> {
+    let place = |node: u32| match resolved.reference_point_nodes.iter().find(|(_, label)| **label == node) {
+        Some((name, _)) => format!("reference point `{name}`"),
+        None => format!("node {node}"),
+    };
+    let nodes: BTreeSet<u32> = a.1.dofs.keys().chain(b.1.dofs.keys()).copied().collect();
+    for node in nodes {
+        let (x, y) = (a.1.dofs.get(&node).copied().unwrap_or(0), b.1.dofs.get(&node).copied().unwrap_or(0));
+        if let Some((bit, word)) = (0u8..).zip(DOF_WORDS).find(|(bit, _)| ((x ^ y) >> bit) & 1 != 0) {
+            let (with, without) = if (x >> bit) & 1 != 0 { (a.0, b.0) } else { (b.0, a.0) };
             return Some(format!("{} is held {word} in `{with}`, not in `{without}`", place(node)));
         }
-        let nodes: BTreeSet<u32> = a.1.directions.keys().chain(b.1.directions.keys()).copied().collect();
-        nodes.into_iter().find(|n| a.1.directions.get(n) != b.1.directions.get(n)).map(|n| {
-            format!(
-                "{} is held along other directions in `{}` than in `{}` (an inclined symmetry plane, a frictionless or a cylindrical support)",
-                place(n),
-                b.0,
-                a.0
-            )
-        })
     }
+    let nodes: BTreeSet<u32> = a.1.directions.keys().chain(b.1.directions.keys()).copied().collect();
+    nodes.into_iter().find(|n| a.1.directions.get(n) != b.1.directions.get(n)).map(|n| {
+        format!(
+            "{} is held along other directions in `{}` than in `{}` (an inclined symmetry plane, a frictionless or a cylindrical support)",
+            place(n),
+            b.0,
+            a.0
+        )
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ElementKind, NonlinearStatic, Section, Set, Symmetry};
+    use crate::{ElementKind, NonlinearStatic, Section, Set, Symmetry, Target};
     use serde_json::json;
 
     fn combination(terms: &[(&str, f64)]) -> Combination {
@@ -477,7 +481,26 @@ mod tests {
         assert!(e.contains("node 1 is held about X in `A`, not in `B`"), "{e}");
         sheet(held([zero; 6]), shell).superposable(&both).unwrap();
         let plane = json!({"type": "plane_stress", "thickness": 0.1});
-        sheet(held([zero, zero, None, None, None, None]), plane).superposable(&both).unwrap();
+        sheet(held([zero, zero, None, None, None, None]), plane.clone()).superposable(&both).unwrap();
+        // A frictionless support of a 2D model holds the normals of its set's edges.
+        let smooth = |kind| {
+            let mut m = sheet(fixed(), kind);
+            m.add_set("side", Set { edges: vec![crate::ElementEdge { element: 1, edge: 1 }], ..Set::default() }).unwrap();
+            m.add_boundary_condition("slide", BoundaryCondition::Frictionless { target: Target::Set("side".into()) }).unwrap();
+            for (bc, on) in [("holdA", false), ("slide", true)] {
+                m.set_boundary_condition_active("A", bc, on).unwrap();
+            }
+            m
+        };
+        let mut m = smooth(plane);
+        let e = m.superposable(&both).unwrap_err().to_string();
+        assert!(e.contains("node 1 is held along X in `B`, not in `A`"), "{e}");
+        // The same face held under two names.
+        m.add_boundary_condition("again", BoundaryCondition::Frictionless { target: Target::Set("side".into()) }).unwrap();
+        for (bc, on) in [("holdB", false), ("again", true)] {
+            m.set_boundary_condition_active("B", bc, on).unwrap();
+        }
+        m.superposable(&both).unwrap();
     }
 
     #[test]

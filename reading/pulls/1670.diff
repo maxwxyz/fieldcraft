@@ -1,0 +1,499 @@
+diff --git a/ROADMAP.md b/ROADMAP.md
+index d0734100f..3f3c204e0 100644
+--- a/ROADMAP.md
++++ b/ROADMAP.md
+@@ -35,7 +35,7 @@ pressure) is a degree of freedom of the existing DOF framework, not a separate s
+ | M6 Automatic hex | Octree/grid all-hex for any part (first version: done — `fieldcraft-mesh::octree`, `mesh.hex.octree`: 3-refinement grid with conforming templates refined by curvature, thickness and narrow faces, a core cleared to a manifold boundary, feature map onto it, padding and a pillow per patch capturing every sharp curve, foldover-free fitting, certified validity, B-rep face tags; the corpus hex column and the filleted-bracket oracle case; next: transitions for concave refined regions so thin and curved parts stop over-refining); hex-dominant by tet recombination; polycube for blocky parts; layers through thin walls; mesh editing (node tools done: `mesh.node.merge` equivalences coincident nodes with sets and tags following the survivors and element collapses left out, previewed in its form; `mesh.check.duplicates` lists unmerged nodes, repeated elements, cracks and free edges and selects them; `mesh.renumber` compact, by body or in reverse Cuthill–McKee order, every reference following) and orphan-mesh import | started |
+ | M7 Assemblies, contact and friction | Needs M15. Part instances from SolidCraft occurrences and STEP assemblies (done: `assembly.instance`, `assembly.instance.set`); moving or rotating a part instance (`assembly.instance.move`) and linear or circular patterns of an instance (`assembly.instance.pattern`) (planned); quick connections for assembly investigations, each one command over the existing reference points, couplings, springs, beams, ties and contact, written to all three decks as those (planned): **bolts** (`interaction.bolt`) from a pair of coaxial holes, picked or found: a beam with the bolt's diameter and material, distributing couplings from the head and nut bearing annuli to its ends, tie or contact between the clamped faces, and per bolt its axial and shear force and bending moment; linear first (needs no M15), pretension with the nonlinear steps (the bolt models compared by Kim, Yoon & Kang 2007; #882); **welds** (`interaction.weld`): seam welds along a picked edge or between two faces, tied over the weld's leg (solids) or joined shell to shell, and spot welds as connectors with distributing couplings, with the line force and structural stress along each seam from the nodal forces (Fermer, Andréasson & Frodin 1998; Dong 2001); tie between non-matching meshes (mortar: done — `interaction.tie`, dual mortar constraints on linear and quadratic faces (`tri3`, `quad4`, `tri6`, `quad8` of `tet4`, `wedge6`, `hex8`, `tet10`, `hex20`, including mixed linear/quadratic pairs) in the implicit structural and heat analyses, Abaqus `*TIE` and LS-DYNA tied contact, the linear and quadratic tie patch, cantilever bending and heat series tests, #1144); implicit contact: surface-to-surface mortar and node-to-surface, penalty and augmented Lagrange, self-contact, automatic pair detection (mortar contact pairs with Coulomb friction in nonlinear static steps: done — segment-to-segment mortar with the consistent tangent by automatic differentiation of the segmentation, augmented Lagrangian with Uzawa updates to a gap tolerance, semismooth active set with a chattering cutback, small sliding without nonlinear geometry and finite sliding with it, overclosure adjusted or refused, linear and quadratic (tet10, hex20) faces, Coulomb friction (stick/slip return map, static and kinetic coefficients, symmetrised tangent), pressure, gap, status, shear and slip output; verified by the contact patch test (linear and quadratic faces), Hertz cylinder and sphere, Newton's quadratic rate and sliding blocks; the linear analyses refuse contact by name); friction: Coulomb with stick–slip, static/kinetic, anisotropic, pressure-, rate- and temperature-dependent coefficients; contact output (pressure, slip, status); thermal contact conductance and frictional heating; wear (Archard); bolt pretension, connectors with behaviour (rigid, hinge, slider, cylindrical, spherical, planar and 6-DOF bushing with elastic stiffness in the native solver and Abaqus/Nastran decks: done; bushing damping acts in harmonic and implicit dynamic steps and is written to the decks; stops and locks: open); amplitudes (named tabular, smooth step and periodic time histories scaling loads and prescribed displacements and temperatures in explicit and transient heat steps: done, #187; written to decks: open), multiple steps, restart (chained nonlinear static steps continue from an earlier step's converged end state via `continues_from` with Abaqus export: done, #1304; general restart from an arbitrary saved increment: open); nonlinear steps in all three decks. Verified by Hertz (sphere and cylinder), the Cattaneo–Mindlin partial-slip problem, the sliding block, NAFEMS contact benchmarks; supports and loads for assembly studies, each one command over the constraints and couplings that exist: frictionless supports on flat or curved faces, cylindrical supports (radial, axial and tangential components about an axis, at zero or a value) and remote displacements (`model.boundary_condition.remote`: a reference point, a rigid or deformable coupling and its prescribed motion) in the implicit analyses, the first two held at zero in explicit dynamics too, verified by the frictionless patch test on flat and curved faces, Lamé's thick cylinder and remote-point equilibrium (#980: done, docs/manual/structural/supports.md; the decks refuse the first two by name); displacements in a general local frame and those supports in the decks (planned, #980), hydrostatic pressure, bearing and remote force and moment loads (`hydrostatic_pressure`, `bearing_load` and `remote_load` loads resolved to consistent nodal forces, written to all three decks as those: done, #981); spatially varying loads (open, #981); a linear study that adds contact is offered the nonlinear static step in one click (done, #982: docs/manual/structural/contact.md); ribbon entries `interaction.bolt.pretension` (Bolt Pretension) and `interaction.weld` (Weld) (planned) | started |
+ | M8 Materials, explicit, shells, composites | Plasticity, hyperelasticity, damage data per solver; explicit dynamics decks (Abaqus/Explicit, LS-DYNA); midsurface shells (the midsurfaces of a thin-walled solid, `geometry.midsurface` and `geometry.midsurface.propose`: SolidCraft's extraction of flat, drafted and cylindrical walls, joined where they meet, in the solid's place with each wall's thickness, #1478: done; shell sections made from those thicknesses to do, #1356; shell meshing of surface bodies, `mesh.shell`: tri3 to a size, conforming across bodies, free edges imprinted on the faces they lie on (#1242: done; all-quadrilateral quad4, #1267: done; field-aligned quad4 under way in #1353: the orientation field over a whole shell, `shell::field`, #1400: done; quadratic shell meshes to do); quad8/tri6 shells #888, membranes and surface elements, moved from M4 in #1158); composite layups and material orientations, continuum shells on swept hex; hybrid (mixed u–p) hex8/hex20/tet10 for nearly incompressible materials (done); heat transfer (solids done: steady and θ-method transient conduction with flux, convection, radiation to the surroundings (Newton per solve, #839) and sources, thermal strain in static steps (solids and 2D) and explicit dynamics (with plasticity), coupled temperature–displacement, `solve.heat`; deck output, 2D/shell/beam conduction planned); initial temperature and residual stress fields mapped from another analysis onto the part (#160: done — `model.initial_field.map`/`delete`, consistent shape-function interpolation between non-matching solid meshes, exact for uniform and linear fields, static and coupled steps start from them; decks and non-solid elements to do) | started |
+-| M9 Post-processing and deck readers | ~~VTK result import~~ (done for serial VTU and PVD time series, including embedded frames, point and cell contours, and scaled displacement). [Import guide](docs/formats/vtk-results.md). Results readers for public formats (Nastran OP2, LS-DYNA d3plot, Abaqus `.fil`); XY and path plots (XY plots: done; path plots: done — `results.path` interpolates a solid nodal field with the containing element's shape functions along a typed or picked polyline, tet4 to hex20 with curved quadratic geometry, gaps where the path leaves the solids, CSV export, docs/path-plots.md; stress linearisation: done — `results.linearize` gives the membrane, bending and peak stresses along a stress classification line by ASME VIII-2 Annex 5-A, verified against Lamé's cylinder, docs/stress-linearisation.md), cuts, display groups, free-body forces; deck readers that keep unknown keywords (Abaqus model data: done — `deck.read` reads nodes, elements, sets, element surfaces, constant elastic, density and rate-independent plastic materials and sections in a chosen consistent unit preset, lists every unread keyword with its line and replaces the model only after a successful read; linear static, frequency and buckling history with boundary conditions, concentrated loads (reference points included) and element pressures on axisymmetric shells and 2D continua: done; surface and body distributed loads: #1236; keeping the unread keywords for writing back, parts and assemblies, Nastran and LS-DYNA readers: open); mesh convergence studies; ribbon entries `results.vectors`, `results.isosurface`, `results.envelope`, `results.difference`, `results.extremes`, `results.safety_factor`, `results.buckling_factors`, `results.energy_balance`, `results.report`, `results.compare` and `results.library` (planned) | started |
++| M9 Post-processing and deck readers | ~~VTK result import~~ (done for serial VTU and PVD time series, including embedded frames, point and cell contours, and scaled displacement). [Import guide](docs/formats/vtk-results.md). Results readers for public formats (Nastran OP2, LS-DYNA d3plot, Abaqus `.fil`); XY and path plots (XY plots: done; path plots: done — `results.path` interpolates a solid nodal field with the containing element's shape functions along a typed or picked polyline, tet4 to hex20 with curved quadratic geometry, gaps where the path leaves the solids, CSV export, docs/path-plots.md; stress linearisation: done — `results.linearize` gives the membrane, bending and peak stresses along a stress classification line by ASME VIII-2 Annex 5-A, verified against Lamé's cylinder, docs/stress-linearisation.md), cuts, display groups, free-body forces; deck readers that keep unknown keywords (Abaqus model data: done — `deck.read` reads nodes, elements, sets, element surfaces, constant elastic, density and rate-independent plastic materials and sections in a chosen consistent unit preset, lists every unread keyword with its line and replaces the model only after a successful read; linear static, frequency and buckling history with boundary conditions, concentrated loads (reference points included) and element pressures on axisymmetric shells and 2D continua: done; surface and body distributed loads: #1236; keeping the unread keywords for writing back, parts and assemblies, Nastran and LS-DYNA readers: open); mesh convergence studies; the envelope of a nodal field over static steps with the step that gives each extreme (`results.envelope`): done; over frames and as a contour: open; ribbon entries `results.vectors`, `results.isosurface`, `results.difference`, `results.extremes`, `results.safety_factor`, `results.buckling_factors`, `results.energy_balance`, `results.report`, `results.compare` and `results.library` (planned) | started |
+ | M10 Explicit dynamics | Shared element and material kernels with the implicit solver (`fem`); central-difference solver with lumped mass, stable time step, one-point hex8 with hourglass control and nodal-pressure tet4, bulk viscosity, energy accounting (X1 core: done — `fieldcraft-explicit`, `explicit_dynamic` steps with initial velocities, prescribed motion and planar rigid walls, `solve.explicit`/`solve.history`, small-strain linear elastic; bar wave, rigid-wall impact, energy balance and cantilever-period tests); large-deformation materials (X2: done — updated Lagrangian elements, Jaumann/Hughes–Winget and Green–Naghdi/Flanagan–Taylor rates, J2 bilinear/table plasticity, Johnson–Cook strength with heating and damage, erosion; materials gain `plastic`, `damage`, `erosion` with `model.material.plasticity`/`damage`; Dienes shear, rigid rotation, J2 uniaxial and Taylor-bar tests); contact (X3: done — `interaction.contact.pair`/`general`/`find`, segment-to-segment penalty contact both ways with polygon clipping (passes the contact patch test on non-matching meshes), pairs, general (all exterior faces) and self contact (verified against the same bodies as a pair, by momentum and energy in a self-impact and by a ring crushed flat; the depth limit follows the current element, so a layer squeezed through its thickness never touches itself), bucket-grid search, deterministic on any thread count, a penalty from the masses and the stable increment that never shortens it, Coulomb friction with exponential decay by a return map, friction on rigid walls, contact energy and friction dissipation in the balance, initial penetrations adjusted or refused; Abaqus `*CONTACT PAIR`/`*CONTACT`/`*FRICTION` and LS-DYNA automatic contacts in the decks; verified by colliding bars, sliding blocks, the patch test and Hertz's sphere impact); hyperelastic materials (neo-Hookean, Mooney–Rivlin, Yeoh) on the shared material point with average nodal pressure tets, and opt-in mass scaling with the added mass reported: done; 2D plane-stress, plane-strain and axisymmetric (without twist) quad4 (one-point reduced integration with 2D Flanagan–Belytschko hourglass control) and tri3 with linear/nonlinear elasticity, J2 plasticity (`σ_zz = 0`, thickness update in plane stress), hyperelasticity, erosion, thermal strain, mass scaling, automatic `r = 0` axis constraint and inclined symmetry: done; runs on hex, tet, quad4 and tri3 meshes | started |
+ | M11 Equations of state and shells | Polynomial, ideal-gas, Mie–Grüneisen, JWL with programmed burn, tabulated; energy coupling; shock verification (Rankine–Hugoniot, Sod, Noh, Sedov); Belytschko–Lin–Tsay shells with self-contact on quad meshes | planned |
+ | M12 CFD: lattice Boltzmann | D3Q19/D3Q27 on grids voxelised from the face-tagged surface; TRT, regularised and cumulant collision; interpolated walls, inlets and outlets; LES (Smagorinsky, WALE) with wall models; thermal LBM and conjugate heat transfer with the structure's thermal solver; non-Newtonian viscosity (power-law, Carreau–Yasuda, Cross, Herschel–Bulkley, Bingham) and temperature-dependent viscosity; porous media (Brinkman, Darcy–Forchheimer); actuator-disk momentum sources for propellers and rotors (a disk zone carrying thrust and swirl, from momentum and blade-element theory); multiphase and free surface (M13); validation by the lid-driven cavity, backward-facing step, cylinder wake (Strouhal) and turbulent channel; octree refinement shared with the hex mesher; wgpu backend (deterministic per device, checked against the CPU) (CPU core: done — `fieldcraft-lbm` with D3Q19 TRT and Guo forcing, the recursive regularized collision per step for τ near ½ on CPU and GPU (#557), halfway bounce-back and moving walls, slip and periodic faces, Zou–He velocity and pressure faces, exact voxelisation of obstacle bodies, momentum-exchange forces per face; fluid materials, fluid domains and fluid steps in the model; `model.fluid_domain.*`, `solve.fluid`; verified by Poiseuille channel and pipe, Couette, Taylor–Green decay, sphere-array Stokes drag and mass conservation; Schäfer–Turek 2D-1 as a benchmark; results in the viewport and headless pictures: velocity or pressure on a slice, the obstacles coloured by the flow beside them and streamlines seeded upstream, `results.slice`, `results.surface`, `results.streamlines`; runs to steady state with a stop rule on the velocity and temperature residuals and monitored mass flow, wall force, wall heat and mean temperature, reporting why and when it stopped, at the same steps on CPU and GPU; conjugate heat transfer: obstacles that conduct heat with their own material (orthotropic too) and power, coupled to the temperature lattice with continuous temperature and flux, steady runs with scaled solid heat capacity, per-solid temperatures and heat in `solve.fluid`, radiation from conducting solids to the surroundings on the CPU (#839; no view factors, the GPU refuses it), verified by closed forms and the House–Beckermann–Smith cavity, on the CPU and the GPU (the GPU within 1e-5 of the CPU): done; melting and freezing (#158): a phase change in the fluid's material (`model.material.phase_change`: latent heat between solidus and liquidus) on a total-enthalpy temperature lattice, the flow stopped where it froze by a Carman–Kozeny resistance, verified by Neumann's two-phase Stefan solution (the front within 0.3 % on 128 cells) and a channel frozen on one side carrying Poiseuille flow in its liquid, CPU only (filling with the free surface: open): done; free-surface flow (#155): volume of fluid on the lattice with interface cells (Körner et al. 2005, Thürey 2007: mass exchange, reconstruction from the gas, cell conversion with the excess mass shared out), `free_surface` on the fluid domain with its liquid regions, velocity inlets injecting liquid, the mass balance reported and exact to round-off, the fill level in the frames and a line field, the liquid's extent over time and arrival times (`solve.probe` `front`), checkpoint and resume, the same on any thread count, verified by a hydrostatic column, a plug filling a frictionless channel (the front at U t) and Martin and Moyce's dam break (the front's travel times between stations), CPU only, no surface tension, no outlets, walls and inlets only (docs/manual/fluid/free-surface.md): done; the surface in the viewport, pressure outlets, heat and a melt front with the phase change, surface tension, the GPU: open; LES: Smagorinsky's subgrid eddy viscosity on the CPU and the GPU (#692), with Van Driest wall damping opt-in (`van_driest`: A⁺; wall distances from the bounce-back links, u_τ by Spalding's law; a warning when the first cells off a wall end past y⁺ 5; on the GPU too, within 1e-4 of the CPU; #664): done; wall-modelled LES: Malaspinas & Sagaut's wall model with Musker's profile (`wall_model`: `"musker"`) and the D3Q19 multiple-relaxation-time collision (`collision`: `"mrt"`) on the CPU and the GPU, the reported wall force the drag the flow carries, channels at Re_τ 1000 and 2000 against Lee & Moser and Dean (#749): void, run on the MRT collision below its stability bound (#1057, #790); on stable collisions the carried C_f is −51 to −74 % (#785, docs/verification.md); the hybrid recursive regularised collision of Jacob, Malaspinas & Sagaut 2018 (`collision`: `"hrr"`, `sigma`) on the CPU, verified against the exact decay of a shear wave and the paper's hyperviscosity: done; Vreman's subgrid model (`turbulence`: `{"type": "vreman"}`, Vreman 2004) on the CPU with every collision, zero in laminar shear bit for bit, and the hybrid collision's dynamic σ from its eddy viscosity (Jacob et al. eqs. 48–50, `sigma: "dynamic"`): done; all three on the GPU (a velocity pass before the collision for the finite-difference gradient; against the CPU in a channel and a box with a ball, the shear wave at the exact rate within 1e-6): done; Han, Ooka & Kikumoto's wall-function bounce as their eq. 14 states it, on-node (`wall_model`: `"spalding_bounce"`), on the CPU and the GPU (against the CPU from step 0 in a coarse channel and Han et al.'s A20 box), our halfway variant kept as `"spalding_bounce_halfway"` (CPU and GPU): done; the Spalart–Allmaras one-equation Reynolds-averaged model (`turbulence`: `{"type": "spalart_allmaras"}`: ν̃ transported on the lattice cells, the exact wall distance of every fluid cell; no wall law of its own, so walls are resolved) on the CPU and the GPU, verified by manufactured solutions and by laminar flow bit for bit, the GPU against the CPU, and a wall-resolved Re_τ 180 channel converging at second order to the model's 1-D solution (Moser, Kim & Mansour's DNS reported: the model's own error +1.1 % in U_b): done; its own constant-stress wall law on the on-node wall (`wall_model`: `"spalart_allmaras_bounce"`, Spalart & Allmaras's χ = κ y⁺ integrated in closed form; CPU), verified in the channel against the wall-resolved model at Re_τ 182 and 1000 (C_f +0.8 to +7.3 % at Re_τ 1000 with the first node at y⁺ 31 to 100): done; on the GPU: next; Kawai–Larsson sampling of the wall model's input off the wall: next; the Re_τ 180 channel within Moser, Kim & Mansour's tolerance: open, needs a wall-resolving grid; shear-dependent viscosity (power law, Carreau–Yasuda, Cross, and Cross-WLF with the temperature) on the CPU, each cell relaxing with its own τ from the non-equilibrium stress, verified by power-law Poiseuille flow against its closed form (#156): done; on the GPU, with turbulence or porous zones: refused by name, open; Herschel–Bulkley and Bingham: open; checkpoint and resume of CPU fluid solves (`solve.fluid` `checkpoint`, `checkpoint_every`, `resume`; the resumed run equals the uninterrupted one bit for bit, on any thread count, with heat, conducting solids, fans, outlets, steady monitors and averages, LES and every wall model, every collision, shear-dependent viscosity and melting; docs/cpu-fluid-checkpoints.md, #653): done; on the GPU and in the other solvers: open; thin conducting walls (`baffles` on the fluid domain): full-span grid-aligned no-slip sheets, with heat a through-thickness conductance, in closed boxes on the CPU, each side's temperature and heat flux reported, verified by series conduction (oracle `thin-wall-series-conduction`), counter-flowing Couette streams, a sheet across a moving wall's edge and the same wall resolved as a conducting slab (#836): done; with inlets and outlets, face-set and partial sheets, in-plane conduction, conducting-solid junctions and the GPU: next; interpolated walls (#732): `walls: "interpolated"` on the fluid step bounces each link into an obstacle back where the surface crosses it (Bouzidi, Firdaouss & Lallemand 2001, linear; q from exact link–triangle tests or the face's exact curved surface; links with no second fluid cell keep halfway bounce-back and are reported), on the CPU and the GPU (the GPU within 1.3e-5 of the CPU), verified second order against the round pipe, a channel with its walls off the cell faces and annular Couette flow with a sliding rod (first order with halfway walls), #798's 3-cell sphere array −1.6 % against +11.7 %: done; the quadratic variant, interpolated thermal and conjugate interfaces (#631): open; OpenFOAM case export (#1094, finishing ppenguin's #950): `deck.openfoam` writes a fluid step as an ESI OpenFOAM v2406 case for running in OpenFOAM (blockMesh and snappyHexMesh around the obstacles, a patch per named face, pimpleFoam with the step's turbulence model, every setting written into the case and cited, docs/manual/fluid/openfoam.md): done; `results.openfoam` reads a case's results back as the step's fluid results for viewing (reconstructed or decomposed, every count from a file bounded, a lattice cell with no OpenFOAM cell near it refused): done; compressible cases (`deck.openfoam` `compressible`: rhoCentralFoam, a laminar ideal gas with every property required; read back with each cell's temperature and density, which the ports weigh by; results encoding MCRSLT06): done; LBM-LES (bluff bodies, wall-modelled channels, refinement #1107) parked 2026-11-26: state, blockers and the recommended order in docs/rfc/0003-lbm-les-roadmap.md, verified fluid capabilities in docs/manual/fluid/what-works.md); ribbon entry `results.particles` (Particle Traces) (planned) | started |
+diff --git a/crates/engine/src/catalogue.rs b/crates/engine/src/catalogue.rs
+index f5800eb38..d1d54f025 100644
+--- a/crates/engine/src/catalogue.rs
++++ b/crates/engine/src/catalogue.rs
+@@ -972,7 +972,6 @@ pub static CATALOGUE: &[Capability] = &[
+     ready("results.surface", "Flow on Surfaces", View, "Fringes", "Colour a fluid step's obstacles by a field"),
+     soon("results.vectors", "Vectors", View, "Fringes", "M9", "Vector fields as arrows"),
+     soon("results.isosurface", "Iso-surface", View, "Fringes", "M9", "Surfaces of constant value"),
+-    soon("results.envelope", "Envelope", View, "Fringes", "M9", "The largest and smallest values over steps and frames"),
+     soon("results.difference", "Difference", View, "Fringes", "M9", "The difference of two results"),
+     ready_more(
+         "results.streamlines",
+@@ -1001,6 +1000,13 @@ pub static CATALOGUE: &[Capability] = &[
+         &[],
+     ),
+     ready_more("results.reactions", "Reactions", Evaluate, "Values", "Reaction force and moment sums per set", &[]),
++    ready(
++        "results.envelope",
++        "Envelope",
++        Evaluate,
++        "Values",
++        "The smallest and largest values of a nodal field over solved static steps, and the step that gives each",
++    ),
+     soon("results.free_body", "Free Body", Evaluate, "Values", "M9", "Free-body forces across a cut"),
+     soon("results.extremes", "Max / Min", Evaluate, "Values", "M9", "The largest and smallest values of a field, located"),
+     ready(
+diff --git a/crates/engine/src/cmd/envelope.rs b/crates/engine/src/cmd/envelope.rs
+new file mode 100644
+index 000000000..eb924995c
+--- /dev/null
++++ b/crates/engine/src/cmd/envelope.rs
+@@ -0,0 +1,295 @@
++//! `results.envelope`: the smallest and largest value of a nodal field over several solved
++//! static steps (load cases), each with the step that gives it. Each step is read at its final
++//! state: the frames of a nonlinear step are not.
++
++use serde_json::{Value, json};
++
++use super::path::current_result;
++use super::{labels, opt};
++use crate::requirement::Requirement;
++use crate::results::{Field, Kind, Pick, field_values};
++use crate::{CommandKind, CommandSpec, EngineError, Result, Session, StepResult};
++
++/// Most steps one envelope compares.
++const MAX_STEPS: usize = 1_000;
++
++/// Most nodes one envelope lists.
++const MAX_NODES: usize = 10_000;
++
++pub const ENVELOPE: CommandSpec = CommandSpec {
++    id: "results.envelope",
++    label: "Envelope",
++    params: r#"{"steps": ["Lift", "Brake"], "field": "von_mises", "nodes": [1, 2] (or "set": "fillet", a set's nodes)} — the smallest and largest value of a nodal field over solved static steps (linear, coupled or nonlinear, each at its final state; not a grid solve), with the step that gives each. `steps` are every solved static step, by name, when left out (a stale one is left out with a warning); `field` is a nodal field id as for `results.path` (default `von_mises`), computed in each step before the comparison; as in `results.contour`, a stress is the nodal average, at the top surface of a shell and 0 at a node of beams only. Replies `steps` (those compared), `min` and `max` (`node`, `value`, `step`: the extreme over every node), and, with `nodes` or `set`, `nodes`: per node `min`, `min_step`, `max` and `max_step`. A step without a value at a node (a contact gap off the contact) is passed over there; null where none has one; an infinite `safety_factor` (no stress) is "infinity". Of equal values the first step in `steps`, then the lowest node label, is named. A query: not journalled"#,
++    form: Some(super::forms::RESULTS_ENVELOPE),
++    kind: CommandKind::Session,
++    requires: &[Requirement::Result, Requirement::StressResult],
++    run: envelope,
++};
++
++const LESS: fn(f64, f64) -> bool = |v, best| v < best;
++const MORE: fn(f64, f64) -> bool = |v, best| v > best;
++
++/// Whether `r` is a static result at the mesh's nodes.
++fn is_static(r: &StepResult) -> bool {
++    matches!(r.kind(), Kind::Static(_)) && r.grid().is_none()
++}
++
++/// The value and step of a node no step has given a value yet.
++const NONE: (f64, usize) = (f64::NAN, 0);
++
++/// Take step `step`'s `values` into each node's best so far; a value that is not a number (the
++/// field has none there) never counts.
++fn compare(best: &mut [(f64, usize)], values: &[f64], step: usize, beats: fn(f64, f64) -> bool) {
++    for (best, &value) in best.iter_mut().zip(values) {
++        if beats(value, best.0) || (best.0.is_nan() && !value.is_nan()) {
++            *best = (value, step);
++        }
++    }
++}
++
++/// The entry of `nodes` whose value `beats` every other: (node, value, step). Of equal values, the
++/// earliest step's, then the first node's.
++fn extreme(nodes: &[u32], values: &[(f64, usize)], beats: fn(f64, f64) -> bool) -> Option<(u32, f64, usize)> {
++    nodes.iter().zip(values).filter(|(_, (value, _))| !value.is_nan()).fold(None, |best, (&node, &(value, step))| match best {
++        Some((_, b, first)) if !(beats(value, b) || (value == b && step < first)) => best,
++        _ => Some((node, value, step)),
++    })
++}
++
++fn envelope(s: &mut Session, p: &Value) -> Result<Value> {
++    fieldcraft_model::progress::check()?;
++    let id = opt::<String>(p, "field")?;
++    let field =
++        Field::parse(id.as_deref().unwrap_or("von_mises")).ok_or_else(|| EngineError::invalid("field", "use a supported nodal contour field id"))?;
++    let mut warnings = Vec::new();
++    let mut steps = opt::<Vec<String>>(p, "steps")?.unwrap_or_default();
++    if steps.is_empty() {
++        for (name, current) in s.result_steps() {
++            if !s.latest_result(name).is_some_and(|(r, _)| is_static(r)) {
++                continue;
++            }
++            if current {
++                steps.push(name.to_owned());
++            } else {
++                warnings.push(format!("step `{name}` is left out: its result is stale (solve it again)"));
++            }
++        }
++        if steps.is_empty() {
++            return Err(EngineError::Params("no static step has a current result; solve the steps first (solve.run)".into()));
++        }
++    }
++    if steps.len() > MAX_STEPS {
++        return Err(EngineError::invalid("steps", format!("at most {MAX_STEPS} steps")));
++    }
++    let listed = match (p.get("nodes"), opt::<String>(p, "set")?) {
++        (Some(_), Some(_)) => return Err(EngineError::Params("give `nodes` or `set`, not both".into())),
++        (Some(_), None) => labels(p, "nodes", MAX_NODES)?,
++        (None, Some(name)) => {
++            let set = s.model.resolve_set(&name)?;
++            if set.nodes.len() > MAX_NODES {
++                return Err(EngineError::Params(format!("set `{name}` has {} nodes; an envelope lists at most {MAX_NODES}", set.nodes.len())));
++            }
++            if set.nodes.is_empty() {
++                return Err(EngineError::invalid("set", format!("set `{name}` has no nodes")));
++            }
++            set.nodes
++        }
++        (None, None) => Vec::new(),
++    };
++
++    // Per node, the smallest and largest value so far and the index of the step that gave it.
++    let mut nodes: Vec<u32> = Vec::new();
++    let mut low: Vec<(f64, usize)> = Vec::new();
++    let mut high: Vec<(f64, usize)> = Vec::new();
++    let mut first = None;
++    for (k, name) in steps.iter().enumerate() {
++        fieldcraft_model::progress::check()?;
++        if s.latest_result(name).is_none() {
++            return Err(EngineError::invalid("steps", format!("step `{name}` has no result; solve it first")));
++        }
++        let result = current_result(s, name)?;
++        if !is_static(&result) {
++            return Err(EngineError::invalid("steps", format!("step `{name}` is not a static step solved on the mesh")));
++        }
++        let values = field_values(&s.model, &result, field, Pick { mode: 1, frame: None })?;
++        if k == 0 {
++            nodes = result.nodes().to_vec();
++            low = vec![NONE; nodes.len()];
++            high = low.clone();
++            first = Some(result);
++        } else if result.nodes() != nodes.as_slice() {
++            return Err(EngineError::invalid("steps", format!("step `{name}` was solved on other nodes than the first step")));
++        }
++        compare(&mut low, &values, k, LESS);
++        compare(&mut high, &values, k, MORE);
++    }
++    let first = first.ok_or_else(|| EngineError::Params("no step to compare".into()))?;
++
++    // As in the results view: an unstressed node's factor of safety is infinite, which JSON lacks.
++    let shown = |v: f64| if v == f64::INFINITY { json!("infinity") } else { json!(field.shown(&first, v, s.units())) };
++    let step = |(value, k): (f64, usize)| if value.is_nan() { None } else { steps.get(k) };
++    let entry = |found: Option<(u32, f64, usize)>| found.map(|(node, value, k)| json!({"node": node, "value": shown(value), "step": steps.get(k)}));
++    let mut reply = json!({
++        "field": field.id(),
++        "steps": steps,
++        "min": entry(extreme(&nodes, &low, LESS)),
++        "max": entry(extreme(&nodes, &high, MORE)),
++        "units": {"value": field.unit(&first, s.units())},
++        "warnings": warnings,
++    });
++    if !listed.is_empty() {
++        let rows = listed
++            .iter()
++            .map(|label| -> Result<Value> {
++                let i = nodes.binary_search(label).map_err(|_| EngineError::invalid("nodes", format!("node {label} is not in the results")))?;
++                let (Some(&min), Some(&max)) = (low.get(i), high.get(i)) else {
++                    return Err(EngineError::invalid("nodes", format!("node {label} has no value")));
++                };
++                Ok(json!({"node": label, "min": shown(min.0), "min_step": step(min), "max": shown(max.0), "max_step": step(max)}))
++            })
++            .collect::<Result<Vec<_>>>()?;
++        reply["nodes"] = Value::Array(rows);
++    }
++    Ok(reply)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// The cantilever's bar (10 long, 1 × 1 section, E = 1000, ν = 0) pulled by 3 and pushed by 2
++    /// along its axis: σ = F / A and u(x) = F x / (E A) exactly.
++    fn bar() -> Session {
++        let mut s = Session::default();
++        crate::cmd::solve::tests::cantilever(&mut s);
++        for (step, load, force) in [("Pull", "pull", 3.0), ("Press", "press", -2.0)] {
++            s.execute("model.load.create", &json!({"name": load, "type": "force", "target": {"set": "tip"}, "vector": [force, 0, 0]})).unwrap();
++            s.execute(
++                "model.step.create",
++                &json!({"name": step, "procedure": {"type": "static"}, "boundary_conditions": ["clamp"], "loads": [load]}),
++            )
++            .unwrap();
++        }
++        for step in ["Pull", "Press"] {
++            s.execute("solve.static", &json!({"step": step})).unwrap();
++        }
++        s
++    }
++
++    #[test]
++    fn envelope_names_the_case_of_each_extreme() {
++        let mut s = bar();
++        let journal = s.journal.len();
++        let near = |v: &Value, want: f64| assert!((v.as_f64().unwrap() - want).abs() <= 1e-9 * want.abs(), "{v} against {want}");
++
++        let r = s.execute("results.envelope", &json!({"field": "stress_xx"})).unwrap();
++        assert_eq!(r["steps"], json!(["Press", "Pull"]), "every solved static step, by name");
++        near(&r["max"]["value"], 3.0);
++        near(&r["min"]["value"], -2.0);
++        assert_eq!((r["max"]["step"].as_str(), r["min"]["step"].as_str()), (Some("Pull"), Some("Press")));
++        assert!(r.get("nodes").is_none(), "{r}");
++
++        // Von Mises is |σ|, the default field.
++        let r = s.execute("results.envelope", &json!({"steps": ["Pull", "Press"]})).unwrap();
++        near(&r["max"]["value"], 3.0);
++        near(&r["min"]["value"], 2.0);
++
++        // Nodes 6 and 11 are at x = 5 and x = 10; node 1 is clamped, a tie the first step takes.
++        let r = s.execute("results.envelope", &json!({"steps": ["Pull", "Press"], "field": "displacement_x", "nodes": [1, 6, 11]})).unwrap();
++        for (row, x) in r["nodes"].as_array().unwrap().iter().zip([0.0, 5.0, 10.0]) {
++            near(&row["max"], 3.0 * x / 1000.0);
++            near(&row["min"], -2.0 * x / 1000.0);
++            let steps = (row["max_step"].as_str(), row["min_step"].as_str());
++            assert_eq!(steps, if x == 0.0 { (Some("Pull"), Some("Pull")) } else { (Some("Pull"), Some("Press")) }, "{row}");
++        }
++        assert_eq!(s.journal.len(), journal, "a query");
++    }
++
++    /// Fields without a value at some nodes (a contact gap off the contact is not a number) and an
++    /// infinite factor of safety: a step without a value is passed over, whichever comes first, and
++    /// a tie keeps the first step and the lowest node.
++    #[test]
++    fn envelope_passes_over_nodes_without_a_value() {
++        let (nan, inf) = (f64::NAN, f64::INFINITY);
++        let nodes = [4, 5, 6, 7];
++        let steps = [[nan, nan, 2.0, 1.0], [nan, 3.0, 2.0, inf], [nan, -1.0, nan, 1.0]];
++        let (mut low, mut high) = (vec![NONE; 4], vec![NONE; 4]);
++        for (k, values) in steps.iter().enumerate() {
++            compare(&mut low, values, k, LESS);
++            compare(&mut high, values, k, MORE);
++        }
++        assert!(low[0].0.is_nan() && high[0].0.is_nan());
++        assert_eq!(low[1..], [(-1.0, 2), (2.0, 0), (1.0, 0)]);
++        assert_eq!(high[1..], [(3.0, 1), (2.0, 0), (inf, 1)]);
++        assert_eq!(extreme(&nodes, &low, LESS), Some((5, -1.0, 2)));
++        assert_eq!(extreme(&nodes, &high, MORE), Some((7, inf, 1)));
++        assert_eq!(extreme(&nodes, &[(1.0, 1), (1.0, 0), NONE, NONE], MORE), Some((5, 1.0, 0)));
++        assert_eq!(extreme(&nodes, &[(1.0, 0), (1.0, 0), NONE, NONE], LESS), Some((4, 1.0, 0)));
++        assert_eq!(extreme(&nodes, &[NONE; 4], LESS), None);
++    }
++
++    /// A load and its reverse give the same von Mises stresses: the step listed first is named, in
++    /// either order, while a signed displacement tells them apart.
++    #[test]
++    fn envelope_names_the_first_listed_step_of_a_tie() {
++        let mut s = bar();
++        s.execute("model.load.create", &json!({"name": "reverse", "type": "force", "target": {"set": "tip"}, "vector": [-3, 0, 0]})).unwrap();
++        s.execute(
++            "model.step.create",
++            &json!({"name": "Reverse", "procedure": {"type": "static"}, "boundary_conditions": ["clamp"], "loads": ["reverse"]}),
++        )
++        .unwrap();
++        for step in ["Pull", "Press", "Reverse"] {
++            s.execute("solve.static", &json!({"step": step})).unwrap();
++        }
++        for steps in [["Pull", "Reverse", "Press"], ["Reverse", "Pull", "Press"]] {
++            let r = s.execute("results.envelope", &json!({"steps": steps, "set": "tip"})).unwrap();
++            assert_eq!((r["max"]["step"].as_str(), r["min"]["step"].as_str()), (Some(steps[0]), Some("Press")), "{r}");
++            assert!(r["nodes"].as_array().unwrap().iter().all(|row| row["max_step"] == steps[0]), "{r}");
++            let r = s.execute("results.envelope", &json!({"steps": steps, "field": "displacement_x", "set": "tip"})).unwrap();
++            assert_eq!((r["max"]["step"].as_str(), r["min"]["step"].as_str()), (Some("Pull"), Some("Reverse")), "{r}");
++        }
++    }
++
++    /// Von Mises is not linear: it is computed in each case and then compared, not taken from the
++    /// extremes of the components.
++    #[test]
++    fn envelope_compares_the_field_of_each_case() {
++        let mut s = bar();
++        s.execute("solve.static", &json!({"step": "Bend"})).unwrap();
++        let steps = ["Pull", "Press", "Bend"];
++        let r = s.execute("results.envelope", &json!({"steps": steps, "set": "tip"})).unwrap();
++        for row in r["nodes"].as_array().unwrap() {
++            let of = |s: &Session, step: &str| {
++                let result = s.result(step).unwrap();
++                let i = result.nodes().binary_search(&(row["node"].as_u64().unwrap() as u32)).unwrap();
++                let si = field_values(&s.model, result, Field::VonMises, Pick { mode: 1, frame: None }).unwrap()[i];
++                Field::VonMises.shown(result, si, s.units())
++            };
++            let all: Vec<f64> = steps.iter().map(|step| of(&s, step)).collect();
++            assert_eq!(row["max"].as_f64().unwrap(), all.iter().copied().fold(f64::MIN, f64::max), "{row} {all:?}");
++            assert_eq!(row["min"].as_f64().unwrap(), all.iter().copied().fold(f64::MAX, f64::min), "{row} {all:?}");
++        }
++    }
++
++    #[test]
++    fn envelope_hostile_params_are_refused() {
++        let mut s = bar();
++        s.execute("solve.frequency", &json!({"step": "Modes"})).unwrap();
++        for bad in [
++            json!({"steps": "Pull"}),
++            json!({"steps": ["Nope"]}),
++            json!({"steps": ["Bend"]}),
++            json!({"steps": ["Modes"]}),
++            json!({"steps": vec!["Pull"; MAX_STEPS + 1]}),
++            json!({"field": "nope"}),
++            json!({"field": 3}),
++            json!({"nodes": [9999]}),
++            json!({"nodes": [0]}),
++            json!({"set": "nope"}),
++            json!({"set": "tip", "nodes": [1]}),
++        ] {
++            assert!(s.execute("results.envelope", &bad).is_err(), "{bad}");
++        }
++    }
++}
+diff --git a/crates/engine/src/cmd/forms.rs b/crates/engine/src/cmd/forms.rs
+index 2a56e56e2..ee60623c0 100644
+--- a/crates/engine/src/cmd/forms.rs
++++ b/crates/engine/src/cmd/forms.rs
+@@ -4299,6 +4299,12 @@ pub const RESULTS_PATH: &[Field] = &[
+     int("mode", "Mode", 1, 1_000_000).help("Frequency results only; empty means mode 1."),
+     path("path", "CSV file", true).help("Optional distance,x,y,z,value CSV in display units; gaps have empty values."),
+ ];
++pub const RESULTS_ENVELOPE: &[Field] = &[
++    references("steps", "Steps", C::SolvedStep).help("The static steps to compare; every solved one when empty."),
++    choice("field", "Nodal field", NODAL_FIELDS).help("The nodal field whose smallest and largest values are wanted.").def("\"von_mises\""),
++    labels("nodes", "Nodes", LabelOf::Node).help("Node labels to list, each with its own smallest and largest value.").hint("none"),
++    reference("set", "Set", C::Set).help("A set whose nodes to list, instead of `nodes`."),
++];
+ pub const RESULTS_LINEARIZE: &[Field] = &[
+     SOLVED,
+     xyz("from", "From", D::Length)
+diff --git a/crates/engine/src/cmd/mod.rs b/crates/engine/src/cmd/mod.rs
+index d9bcf8bf7..13666f1f8 100644
+--- a/crates/engine/src/cmd/mod.rs
++++ b/crates/engine/src/cmd/mod.rs
+@@ -12,6 +12,7 @@ pub(crate) mod define;
+ pub mod diagnostics;
+ pub(crate) mod edit;
+ mod em_results;
++mod envelope;
+ mod extrude;
+ pub(crate) mod file;
+ pub(crate) mod forms;
+@@ -341,6 +342,7 @@ pub static ALL: &[CommandSpec] = &[
+     xy::XY,
+     path::PATH,
+     linearize::LINEARIZE,
++    envelope::ENVELOPE,
+     diagnostics::CRASH_REPORTS,
+     diagnostics::CRASH_REPORT,
+     diagnostics::CRASH_REPORTS_DELETE,
+diff --git a/crates/ui-egui/src/icons.rs b/crates/ui-egui/src/icons.rs
+index affbaca78..38a32fc19 100644
+--- a/crates/ui-egui/src/icons.rs
++++ b/crates/ui-egui/src/icons.rs
+@@ -141,6 +141,7 @@ pub const ALIASES: &[(&str, &str, &str)] = &[
+     ("results.animate", "play", ACCENT),
+     ("results.fluid.forces", "airfoil", ACCENT),
+     ("solve.probe", "inspect", ACCENT),
++    ("results.envelope", "compare", ACCENT),
+     ("model.section.compute", "compute", ACCENT),
+     // Time stepping, until an implicit dynamic icon of FieldCraft's own is drawn in the icon library.
+     ("model.step.implicit_dynamic", "timeline_play", ACCENT),
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+index 96f2f8aaf..95d973545 100644
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -1111,6 +1111,8 @@ impl ModelApp {
+         // The reaction sums and the forces show in the results panel, not the context panel.
+         let in_panel = matches!(id, "results.reactions" | "results.fluid.forces");
+         let display = (id.starts_with("results.") && !in_panel) || id == "solve.run";
++        // A command of the Evaluate tab is asked for its values, which only its reply shows.
++        let evaluates = catalogue::stage_tab(id) == Some(Tab::Evaluate);
+         // The reaction sums show in the results panel, however they were asked for.
+         if id == "results.reactions"
+             && let Ok(v) = &r
+@@ -1157,7 +1159,7 @@ impl ModelApp {
+             Ok(v) => {
+                 // A rich reply of a query shows whole in the context panel (the reaction sums have
+                 // their own place in the results panel); its line leads with the result.
+-                let quiet = v.is_null() || (changed && !spec.is_some_and(|c| c.shows_change_report())) || display;
++                let quiet = v.is_null() || (changed && !spec.is_some_and(|c| c.shows_change_report())) || (display && !evaluates);
+                 let panel = !quiet && reply::sentence(id, v).is_none() && reply::is_rich(v) && !(in_panel && self.plot().is_some());
+                 let line = self.in_words(&reply::line(id, label, &params, v, self.session.units(), panel));
+                 if panel {
+@@ -4714,6 +4716,28 @@ mod tests {
+         assert!(ran >= 20, "only {ran} commands ran");
+     }
+ 
++    /// The Evaluate tab's results commands answer with values: their reply opens in the context panel, as Probe's
++    /// does, while a command that changes the results display leaves it alone.
++    #[test]
++    fn a_results_query_shows_its_values_in_the_panel() {
++        let mut app = ModelApp::new(crate::results::tests::solved_cantilever());
++        app.start("results.linearize").unwrap();
++        let line = json!({"step": "Load", "from": [52.5, 2.5, 0], "to": [52.5, 2.5, 20]});
++        app.dialog.as_mut().unwrap().text = line.to_string();
++        app.run_dialog().unwrap();
++        let reply = app.reply.clone().expect("the linearised stresses are shown");
++        assert_eq!(reply.command, "results.linearize");
++        assert!(reply.value["membrane"].is_array(), "{}", reply.value);
++        app.reply = None;
++        app.start("results.envelope").unwrap();
++        app.run_dialog().unwrap();
++        let reply = app.reply.clone().expect("the envelope is shown");
++        assert_eq!((reply.command.as_str(), reply.value["max"]["step"].as_str()), ("results.envelope", Some("Load")), "{}", reply.value);
++        app.reply = None;
++        app.run("results.contour", json!({"step": "Load", "field": "von_mises"})).unwrap();
++        assert!(app.reply.is_none(), "the viewport shows it");
++    }
++
+     /// Check Model and the Step Table open their readable view in the context panel, which
+     /// follows the model as it changes.
+     #[test]
+diff --git a/docs/features.md b/docs/features.md
+index db36f035b..e5a1ea271 100644
+--- a/docs/features.md
++++ b/docs/features.md
+@@ -6,7 +6,7 @@ Every entry is a toolbar button. **Ready** entries run their command; **coming s
+ shown greyed with the roadmap milestone that brings them (ROADMAP.md). Scripts, the command line,
+ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
+ 
+-131 ready, 49 coming soon.
++132 ready, 48 coming soon.
+ 
+ ## Geometry
+ 
+@@ -168,7 +168,6 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
+ | Fringes | Flow on Surfaces — Colour a fluid step's obstacles by a field | ready | `results.surface` |
+ | Fringes | Vectors — Vector fields as arrows | coming soon (M9) |  |
+ | Fringes | Iso-surface — Surfaces of constant value | coming soon (M9) |  |
+-| Fringes | Envelope — The largest and smallest values over steps and frames | coming soon (M9) |  |
+ | Fringes | Difference — The difference of two results | coming soon (M9) |  |
+ | Flow | Streamlines — A fluid step's velocity, pressure or temperature on slices and obstacles, speed or temperature along streamlines, and signed wall heat per area | ready | `results.streamlines` |
+ | Flow | Particle Traces — Particles carried by a flow | coming soon (M12) |  |
+@@ -193,6 +192,7 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
+ |---|---|---|---|
+ | Values | Probe — Displacement, rotation, reaction and stress at nodes, element section forces, a mode shape, or an explicit field frame (or click the model) | ready | `solve.probe` |
+ | Values | Reactions — Reaction force and moment sums per set | ready | `results.reactions` |
++| Values | Envelope — The smallest and largest values of a nodal field over solved static steps, and the step that gives each | ready | `results.envelope` |
+ | Values | Free Body — Free-body forces across a cut | coming soon (M9) |  |
+ | Values | Max / Min — The largest and smallest values of a field, located | coming soon (M9) |  |
+ | Assess | Linearize — Membrane, bending and peak stresses along a path through a wall (ASME VIII-2 Annex 5-A) | ready | `results.linearize` |
+diff --git a/docs/manual/structural/linear-static.md b/docs/manual/structural/linear-static.md
+index d5330ee67..aecae3dc8 100644
+--- a/docs/manual/structural/linear-static.md
++++ b/docs/manual/structural/linear-static.md
+@@ -10,7 +10,7 @@ of threads.
+ 
+ | | |
+ |---|---|
+-| **Commands** | `solve.static` (and `solve.run`); `solve.probe`, `results.contour`, `results.reactions`, `results.export.vtu`, `results.export.csv` |
++| **Commands** | `solve.static` (and `solve.run`); `solve.probe`, `results.contour`, `results.reactions`, `results.envelope`, `results.export.vtu`, `results.export.csv` |
+ | **Step procedure** | `{"type": "static"}`; `{"type": "coupled_temperature_displacement"}` is solved by the same command ([Heat transfer](heat-transfer.md)) |
+ | **Solver** | `crates/solver` (CPU, f64) |
+ | **Method** | isoparametric displacement elements (Zienkiewicz, Taylor & Zhu 2013; Hughes 2000); master–slave elimination of constraints (Cook et al. 2002, §9.2); nested dissection (George 1973); supernodal Cholesky (Ng & Peyton 1993) |
+@@ -206,6 +206,16 @@ nodes to points `at`) with the principal stresses, and with `elements` per eleme
+ and moments over sets about a point; `results.export.vtu` writes displacement, rotation, reaction,
+ stress and von Mises for ParaView.
+ 
++`results.envelope` compares load cases, one static step each: the smallest and largest value of a
++nodal field over `steps` (every solved static step when left out), with the step that gives each,
++over all nodes and, with `nodes` or `set`, at each of them. The field is computed in each step
++and then compared: a von Mises extreme is that of one load case. Stresses are those of
++`results.contour`: a shell gives its top surface, and a node of beams only 0.
++
++```json
++{"command": "results.envelope", "params": {"steps": ["Lift", "Brake"], "field": "von_mises", "set": "fillet"}}
++```
++
+ ## Worked example
+ 
+ The `bracket-hex` sample: the filleted steel L-bracket meshed all-hex in 30 mapped blocks,

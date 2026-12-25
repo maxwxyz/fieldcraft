@@ -1,0 +1,1554 @@
+diff --git a/ROADMAP.md b/ROADMAP.md
+index 35cdabd2a4..1fb12f4e89 100644
+--- a/ROADMAP.md
++++ b/ROADMAP.md
+@@ -27,7 +27,7 @@ pressure) is a degree of freedom of the existing DOF framework, not a separate s
+ | Milestone | Scope | Status |
+ |---|---|---|
+ | M0 Foundation | Workspace, quality gates, FE model, command engine with rollback and panic guard, CLI, geometry boundary on SolidCraft | done |
+-| M1 Geometry in and surface preparation | Open `.solidcraft` designs with persistent face names, assemblies placed (done); face-tagged 3MF (done); test corpus, `cargo xtask corpus` (done); exact predicates (done); quality metrics and certified validity gate (done); weld, closed/manifold/orientation and self-intersection checks, feature edges (`fieldcraft-mesh::surface`, `mesh.surface.check`, done); a check before meshing for short edges, small and sliver faces and faces nearly touching (`geometry.check`, #431, done); STEP and IGES opened directly by `geometry.open` through SolidCraft's reader (#979); flat STEP export of placed bodies with geometry-bound body and face set names before meshing (`geometry.export.step`, #1179); what opens follows SolidCraft's format table (FreeCAD, Rhino, `.solvecraft`), triangle files (STL, OBJ, PLY, glTF, 3MF) import as surfaces for obstacles and reference, and volume meshing needs a B-rep (#1049) | done |
++| M1 Geometry in and surface preparation | Open `.solidcraft` designs with persistent face names, assemblies placed (done); face-tagged 3MF (done); test corpus, `cargo xtask corpus` (done); exact predicates (done); quality metrics and certified validity gate (done); weld, closed/manifold/orientation and self-intersection checks, feature edges (`fieldcraft-mesh::surface`, `mesh.surface.check`, done); a check before meshing for short edges, small and sliver faces and faces nearly touching (`geometry.check`, #431, done); bodies whose solids overlap (`geometry.check` `interference`) and parts nothing holds (Check Model) (#1516, done); STEP and IGES opened directly by `geometry.open` through SolidCraft's reader (#979); flat STEP export of placed bodies with geometry-bound body and face set names before meshing (`geometry.export.step`, #1179); what opens follows SolidCraft's format table (FreeCAD, Rhino, `.solvecraft`), triangle files (STL, OBJ, PLY, glTF, 3MF) import as surfaces for obstacles and reference, and volume meshing needs a B-rep (#1049) | done |
+ | M2 Tet meshing and size field | Size field (global, curvature and proximity; edge seeds done: `mesh.seed.edge` on persistent design edge names (`<face>|<face>`) with a count or size, geometric bias and an exact, min or free constraint, shown as ticks and under Mesh › Seeds, honoured by the hex sweep, extrude, revolve, mapped, blocks and cells meshers through interval assignment (conflicting exact seeds named) and by the tet mesher, which divides the edge at the seed's nodes and grades its size field from them; per-face seeds done: `mesh.seed.face` seeds every edge bounding a face (a count each, or each edge's length over a size; bias toward both ends), resolved by the face's persistent name at mesh time, an edge's own seed winning over a face's (across partition cells too) and the finer of two seeded faces on a shared edge, overridden edges named by `mesh.seed.list`, drawn as ticks and listed under Mesh › Seeds; the `fieldcraft_mesh::size::SizeField` trait and edge-division helpers are in; size controls done (#435): `mesh.size.set` on faces, bodies, a box or a sphere with a growth rate (`mesh.size.growth`), saved with the model, listed by `mesh.size.list`, drawn in the viewport, honoured by the tet mesher's graded field, the structured hex meshers' and the block projection's divisions and the octree's depth); Bowyer–Watson Delaunay (exact, symbolic perturbation, verified; `fieldcraft-mesh::delaunay`, done); automatic and strict joining with named interface sets, including joint Tet4 recovery of explicitly paired, fully matching planar CAD faces with shared nodes and separate material regions (#1172); robust CDT boundary recovery (Diazzi et al. 2023: implicit LNC Steiner points on segments, gift-wrapping facet recovery, inside/outside labelling, B-rep face tags on boundary tet faces, flip repair of rounding (§5.1) checked by the validity gate; `fieldcraft-mesh::cdt` and `mesh.tet.generate`, done: all 20 valid corpus parts); quality stage (done: `fieldcraft-mesh::tet` — curvature-graded size field, edge-collapse coarsening, constrained Delaunay refinement with boundary points on the B-rep faces and curves, ODT smoothing, Klingner–Shewchuk improvement, tet4 and tet10 with mid-side nodes on the B-rep, quality report; one validity criterion shared by the gate and both solvers; the filleted-bracket fillet stress converges, tests/oracle); mesh verify per set (done: `mesh.verify`, the quality report, certified validity and worst elements of one set's elements, marked on request) | done |
+ | M3 First deck | Sets and surfaces bound to SolidCraft face, edge, vertex and body names, resolved after meshing; materials (isotropic and orthotropic elastic, density) with a unit-system label and consistency check; sections (solid, shell, beam profiles, and general beam profiles by their section properties, #892) assigned by set (beams in all three decks; LS-DYNA's resultant beams take one shear area, so I and non-square box profiles are refused there by name, #863); element formulation per region mapped to each solver; BCs (fixed, displacement, symmetry); loads (force and moment on reference points, pressure, gravity); reference points with kinematic and distributing coupling; steps (linear static, frequency) with explicit per-step load and BC tables and per-step output requests, defaults by procedure (`model.check` warns on a step with no output or output its procedure does not compute, #864); `model.check` naming every missing or bad item; `model.*` and `mesh.tag` commands (model definition: done); writers for Abaqus input (done: `deck.write`), Nastran SOL 101/103 (done: `deck.write`) and LS-DYNA implicit (done); Netgen VOL export for linear Tri3/Quad4 and Tet4/Hex8 meshes with named materials and boundaries (done: `mesh.export.vol`); the `.fieldcraft` file (text definition, binary mesh, geometry references reopened on load, journal; atomic saves, autosave and recovery; undo/redo on the journal: done); orthotropic shells and beams wait for material orientations (M8) | done |
+ | M4 Own solver and first results | Element library per docs/manual/structural/elements.md (done for M4: 1D and 2D — Euler–Bernoulli, three-node Timoshenko, planar and pipe beams, generalized plane strain, axisymmetric with twist and axisymmetric shells, #1067–#1073; still open: three-node axisymmetric shells, reading CPEG and SAX elements from Abaqus decks, Nastran and LS-DYNA decks of generalized plane strain and axisymmetric shells, a nonlinear form of axisymmetric shells (large rotations; generalized plane strain's nonlinear form is done, #1278 part 1); quad8/tri6 shells, membranes, surface elements and continuum shells are M8, owner ruling in #1158); Linear static and modal solver (tet4/10, wedge6, hex8, hex20; sparse direct, Lanczos), verified against analytic solutions (solver: done — `fieldcraft-fem` kernels, `fieldcraft-solver` with nested dissection, sparse Cholesky and block Lanczos, `solve.static`/`solve.frequency`/`solve.probe`, patch, cantilever, Lamé, Kirsch and beam-frequency tests; reference points with kinematic and distributing couplings and moments by master–slave constraint elimination (a distributing coupling on faces with consistent surface weights), verified by rigid motion, clamping, Saint-Venant tension, bending and tube torsion; 1D elements I: rod2/rod3 trusses, point masses, rotary inertia, springs and dashpots in both solvers and all three decks, verified by the method of joints, the three-bar truss, spring–mass, two-mass chain and torsional pendulum frequencies, and damped decay; 2D elements: plane stress, plane strain and axisymmetric tri3, tri6, quad4 (incompatible modes QM6), quad8 with two degrees of freedom per node, centrifugal loads, `mesh.planar` 2D meshes of polygons and planar faces, verified by patch tests, Kirsch, Lamé (plane strain and axisymmetric), rotating discs and cylinders, and a plane stress cantilever; deck mapping to Abaqus CPS/CPE/CAX, Nastran membranes, LS-DYNA ELFORM 12/13; axisymmetric elements with twist (the hoop displacement, torque on edges; Abaqus CGAX), verified by Saint-Venant torsion of solid, hollow and conical shafts and a torsional frequency; axisymmetric shells (done, #1073: the two-node shear-deformable frustum with one-point shear, Abaqus SAX1), verified by pressurised cylinder and sphere membranes, the edge-loaded cylinder's boundary layer, the breathing frequency and NAFEMS LE7 (−0.22 %); generalized plane strain (done, #1071: εzz = (w + θx y − θy x)/t from a reference point's Z motion and rotations, which take the axial force and bending moments; Abaqus CPEG, static and frequency), verified by a free heated prism, axial and eccentric tension, pure bending about both in-plane axes against beam theory, Lamé's cylinder with free and closed ends, the patch test and the plane-strain limit with the reference point held; nonlinear static steps (#1278 part 1: finite strain in the ring-sector reading, pressure and contact with nonlinear geometry refused until #1282), verified by the uniaxial and Mooney–Rivlin closed forms, Rivlin's finite bending and the held-point plane-strain limit); shells and beams (done: quad4 MITC4 and tri3 MITC3 flat shells with a Hughes–Brezzi drilling rotation, two-node Timoshenko beams with profile properties and orientations, the Euler–Bernoulli (cubic) beam, the three-node Timoshenko beam (beam3, straight or curved, assumed strains; Abaqus B32/B22), pipe beams under internal and external pressure with Lamé wall stresses, planar beams in 2D models (Ux, Uy, Rz; Abaqus B21), a warped quad4 linked to its mean plane, six degrees of freedom at shell and beam nodes shared with solids and trusses, section forces and surface stresses, verified by shell patch tests, Navier's plate, cantilever and portal-frame beams, the Scordelis–Lo, pinched-cylinder, pinched-hemisphere and twisted-beam benchmarks, the Euler–Bernoulli cantilever and portal frame, beam3 cantilevers, a quarter-circle cantilever, a pinched ring, simply supported Timoshenko frequencies and the MacNeal–Harder curved beam, Lamé pipes and a pressurised pipe loop, and NAFEMS FV2); beam section properties of any polygonal outline (#1306 part 1: `model.section.compute`, exact area, centroid, second moments and principal axes by Green's theorem, Saint-Venant's torsion constant, Trefftz's shear centre and the warping constant from the warping function on quadratic triangles, with a refinement estimate; verified by polygon integrals, Saint-Venant's rectangle, the equilateral triangle and the thin-walled channel, I and angle limits, `section-*`; next: shear areas once one shear-coefficient definition is ruled, then an `outline` profile and a general profile with a product of inertia, shear centre and I_w); results display (done: `results.*` commands, deformed shape to scale, banded contours of displacement, von Mises, principal and component stresses with a legend, mode shapes with their frequencies and animation, probing a node by clicking it, reaction force and moment sums per set, stale results marked after an edit; explicit steps: field frames by slider or animation with contours per frame, energy histories plotted) | started |
+diff --git a/crates/engine/src/catalogue.rs b/crates/engine/src/catalogue.rs
+index 466919fa0d..f3c76f9349 100644
+--- a/crates/engine/src/catalogue.rs
++++ b/crates/engine/src/catalogue.rs
+@@ -305,7 +305,7 @@ pub static CATALOGUE: &[Capability] = &[
+         "Check Geometry",
+         Geometry,
+         "Inspect",
+-        "Short edges, small and sliver faces and near faces against the element size, located",
++        "Short edges, small and sliver faces, near faces and overlapping bodies against the element size, located",
+     ).short("Check"),
+     ready(
+         "mesh.surface.check",
+diff --git a/crates/engine/src/cmd/forms.rs b/crates/engine/src/cmd/forms.rs
+index 489ac5b0a2..90d7969bf9 100644
+--- a/crates/engine/src/cmd/forms.rs
++++ b/crates/engine/src/cmd/forms.rs
+@@ -3761,6 +3761,7 @@ pub const GEOMETRY_CHECK: &[Field] = &[
+     range("sliver", "Sliver width", D::None, 0.0, 10.0).help("Faces narrower than this fraction of the size are reported.").def("0.3"),
+     range("gap", "Gap", D::None, 0.0, 10.0).help("Parallel faces closer than this fraction of the size, but not touching, are reported.").def("0.3"),
+     range("parallel_angle", "Parallel within", D::Degree, 0.0, 60.0).help("Faces this close to parallel count for the gap.").def("10"),
++    flag("interference", "Overlapping bodies").help("Also list pairs of bodies whose solids overlap (counted twice when meshed).").def("true"),
+     flag("mark", "Mark findings").help("Mark what is found in the viewport until the design changes.").def("true"),
+ ];
+ pub const TESSELLATE: &[Field] = &[reference("body", "Body", C::Body).help("The body to tessellate.").req(), TOLERANCE];
+diff --git a/crates/engine/src/cmd/geometry.rs b/crates/engine/src/cmd/geometry.rs
+index 03fc173ddb..b0dac4001b 100644
+--- a/crates/engine/src/cmd/geometry.rs
++++ b/crates/engine/src/cmd/geometry.rs
+@@ -65,7 +65,7 @@ pub const CENTRE: CommandSpec = CommandSpec {
+ pub const CHECK: CommandSpec = CommandSpec {
+     id: "geometry.check",
+     label: "Check Geometry",
+-    params: r#"{"body"?: "Body1" (default: every body of the open design), "size"?: length (the target element size; default a twentieth of the smallest checked body's bounding-box diagonal), "short_edge": 0.3, "small_face": 0.1, "sliver": 0.3, "gap": 0.3 (fractions of the size, 0..=10), "parallel_angle": 10 (degrees, 0..=60)} — before meshing, finds what is small against the size (read-only): `short_edge` edges shorter than short_edge × size, `small_face` faces with area below small_face × size², `sliver_face` faces narrower (2 × area / perimeter) than sliver × size, and `near_faces` pairs of faces within parallel_angle of parallel that are closer than gap × size without touching (a gap between bodies or cells, an overlap, or a wall thinner than the gap; faces within twice the tessellation tolerance touch). Replies `size`, `counts` per kind, `summary`, and `findings` (by kind, worst first, at most 1000; `truncated` says when more were found), each with `kind`, `body`, `edge`, `faces` (persistent names; near faces: the second on `other_body`), `value` (a length; an area for `small_face`), `limit` and `at` (a point on it). `mark` (default true): the viewport and pictures mark the findings in the marker colour (their faces, short edges as lines, and a dot at each `at`) until the design changes or a check with `mark: false` or nothing found"#,
++    params: r#"{"body"?: "Body1" (default: every body of the open design), "size"?: length (the target element size; default a twentieth of the smallest checked body's bounding-box diagonal), "short_edge": 0.3, "small_face": 0.1, "sliver": 0.3, "gap": 0.3 (fractions of the size, 0..=10), "parallel_angle": 10 (degrees, 0..=60), "interference"?: true} — before meshing, finds what is small or overlapping against the size (read-only): `short_edge` edges shorter than short_edge × size, `small_face` faces with area below small_face × size², `sliver_face` faces narrower (2 × area / perimeter) than sliver × size, and `near_faces` pairs of faces within parallel_angle of parallel that are closer than gap × size without touching (a gap between bodies or cells, an overlap, or a wall thinner than the gap; faces within twice the tessellation tolerance touch), and, with `interference` and two or more bodies, `interference` pairs of solid bodies whose overlap is thicker than a skin of the kernel's tolerance (bodies that only touch are not listed; the smaller body is `body`; a pair the kernel cannot intersect is listed in `unchecked`, and `stopped` is set when the cap of 1000 pairs is reached). Replies `size`, `counts` per kind, `summary`, and `findings` (by kind, worst first, at most 1000; `truncated` says when more were found), each with `kind`, `body`, `edge`, `faces` (persistent names; near faces: the second on `other_body`), `value` (a length; an area for `small_face`; a volume for `interference`), `limit`, `share` (the overlap's part of the smaller body, for `interference`) and `at` (a point on it), and `warnings` for what the check could not do. `mark` (default true): the viewport and pictures mark the findings in the marker colour (their faces, short edges and overlap edges as lines, and a dot at each `at`) until the design changes or a check with `mark: false` or nothing found"#,
+     form: Some(super::forms::GEOMETRY_CHECK),
+     kind: CommandKind::Model,
+     requires: &[Requirement::Design],
+@@ -565,7 +565,13 @@ fn check(s: &mut Session, p: &Value) -> Result<Value> {
+         None => true,
+         Some(v) => v.as_bool().ok_or_else(|| EngineError::Params("`mark` must be true or false".into()))?,
+     };
+-    let findings = check::check(&shapes, &options)?;
++    let interference = match p.get("interference") {
++        None => true,
++        Some(v) => v.as_bool().ok_or_else(|| EngineError::Params("`interference` must be true or false".into()))?,
++    };
++    let mut findings = check::check(&shapes, &options)?;
++    let overlaps = if interference && shapes.len() > 1 { check::interference(&shapes)? } else { check::Interference::default() };
++    findings.extend(overlaps.findings);
+     s.geometry_marks = s.design.as_ref().filter(|_| mark && !findings.is_empty()).map(|design| {
+         let marks = findings
+             .iter()
+@@ -577,18 +583,30 @@ fn check(s: &mut Session, p: &Value) -> Result<Value> {
+                     Vec::new()
+                 } else if f.kind == Kind::NearFaces {
+                     f.face_indices.iter().enumerate().map(|(k, &i)| (on(k), i)).collect()
++                } else if f.kind == Kind::Interference {
++                    f.mark_faces.clone()
+                 } else {
+                     f.face_indices.iter().map(|&i| (f.body.clone(), i)).collect()
+                 };
+                 let small =
+                     matches!(f.kind, Kind::SmallFace | Kind::SliverFace).then(|| f.faces.first().map(|n| (f.body.clone(), n.clone()))).flatten();
+-                crate::view::GeometryMark { faces, path: f.path.clone(), at: f.at, small }
++                crate::view::GeometryMark { faces, path: f.path.clone(), polylines: f.polylines.clone(), at: f.at, small }
+             })
+             .collect();
+         Arc::new(crate::view::GeometryMarks { design: Arc::downgrade(design), marks })
+     });
+     let counts: serde_json::Map<String, Value> =
+         Kind::ALL.iter().map(|k| (k.name().to_string(), json!(findings.iter().filter(|f| f.kind == *k).count()))).collect();
++    let mut warnings = overlaps.warnings;
++    if let Some((checked, candidates)) = overlaps.stopped {
++        warnings.push(format!(
++            "checked {checked} of {candidates} pairs of bodies close enough to overlap (the cap); check fewer bodies, or set `interference` to false"
++        ));
++    }
++    if !overlaps.unchecked.is_empty() {
++        let n = overlaps.unchecked.len();
++        warnings.push(format!("{n} pair{} of bodies could not be checked for overlap (listed in `unchecked`)", if n == 1 { "" } else { "s" }));
++    }
+     let shown = crate::units::shown_length(s, size);
+     let summary = if findings.is_empty() {
+         format!("nothing small against size {shown}")
+@@ -602,11 +620,12 @@ fn check(s: &mut Session, p: &Value) -> Result<Value> {
+             .collect();
+         format!("{} against size {shown}", parts.join(", "))
+     };
++    let summary = if warnings.is_empty() { summary } else { format!("{summary}; {}", warnings.join("; ")) };
+     let listed: Vec<Value> = findings
+         .iter()
+         .take(MAX_FINDINGS)
+         .map(|f| {
+-            json!({
++            let mut item = json!({
+                 "kind": f.kind.name(),
+                 "body": f.body,
+                 "edge": f.edge,
+@@ -615,16 +634,30 @@ fn check(s: &mut Session, p: &Value) -> Result<Value> {
+                 "value": f.value,
+                 "limit": f.limit,
+                 "at": f.at,
+-            })
++            });
++            if let Some(share) = f.share {
++                item["share"] = json!(share);
++            }
++            item
+         })
+         .collect();
+-    Ok(json!({
++    let mut out = json!({
+         "size": size,
+         "counts": counts,
+         "summary": summary,
+         "findings": listed,
+         "truncated": findings.len() > MAX_FINDINGS,
+-    }))
++    });
++    if !overlaps.unchecked.is_empty() {
++        out["unchecked"] = overlaps.unchecked.iter().map(|u| json!({"body": u.body, "other_body": u.other_body, "reason": u.reason})).collect();
++    }
++    if overlaps.stopped.is_some() {
++        out["stopped"] = json!(true);
++    }
++    if !warnings.is_empty() {
++        out["warnings"] = json!(warnings);
++    }
++    Ok(out)
+ }
+ 
+ fn tessellate(s: &mut Session, p: &Value) -> Result<Value> {
+@@ -1034,6 +1067,42 @@ END-ISO-10303-21;
+         assert!((d["size"].as_f64().unwrap() - 300f64.sqrt() / 20.0).abs() < 1e-9, "{d}");
+     }
+ 
++    /// A pin through a plate overlaps it: listed with the overlap volume and its share of the
++    /// pin, marked by its edges and a dot, and left out with `interference: false`; a block
++    /// resting on the plate only touches it. In metres the volume is converted as a volume.
++    #[test]
++    fn check_finds_bodies_that_overlap() {
++        let (_dir, mut s) = design(json!([
++            {"command": "solid.box", "params": {"length": 20, "width": 20, "height": 5, "body_name": "Plate"}},
++            {"command": "solid.box", "params": {"length": 2, "width": 2, "height": 10, "corner": [9, 9, -2], "body_name": "Pin"}},
++            {"command": "solid.box", "params": {"length": 4, "width": 4, "height": 4, "corner": [0, 0, 5], "body_name": "Rest"}},
++        ]));
++        let r = s.execute("geometry.check", &json!({"size": 1})).unwrap();
++        let overlaps: Vec<&Value> = r["findings"].as_array().unwrap().iter().filter(|f| f["kind"] == "interference").collect();
++        assert_eq!(overlaps.len(), 1, "{r}");
++        let f = overlaps[0];
++        assert_eq!((f["body"].as_str(), f["other_body"].as_str()), (Some("Pin"), Some("Plate")), "{f}");
++        assert!((f["value"].as_f64().unwrap() - 20.0).abs() < 1e-6, "2 × 2 × 5 mm³: {f}");
++        assert!((f["share"].as_f64().unwrap() - 0.5).abs() < 1e-9, "{f}");
++        assert!((f["at"][2].as_f64().unwrap() - 2.5).abs() < 1e-6, "{f}");
++        assert_eq!(r["counts"]["interference"], 1, "{r}");
++        assert!(r.get("unchecked").is_none() && r.get("stopped").is_none() && r.get("warnings").is_none(), "{r}");
++        assert!(r["summary"].as_str().unwrap().contains("1 interference"), "{r}");
++        let p = crate::view::Palette::LIGHT;
++        let (scene, _, _) = crate::view::scene(&s, &p);
++        let lines = scene.on_top.iter().filter(|l| l.color == p.marked && l.a != l.b).count();
++        assert!(lines >= 12, "the overlap's edges are drawn: {lines}");
++
++        let off = s.execute("geometry.check", &json!({"size": 1, "interference": false})).unwrap();
++        assert_eq!(off["counts"]["interference"], 0, "{off}");
++
++        s.execute("model.units", &json!({"system": "m-kg-s-N-Pa"})).unwrap();
++        let rm = s.execute("geometry.check", &json!({"size": 0.001})).unwrap();
++        let fm = rm["findings"].as_array().unwrap().iter().find(|f| f["kind"] == "interference").unwrap().clone();
++        assert!((fm["value"].as_f64().unwrap() - 20e-9).abs() < 1e-15, "{fm}");
++        assert!((fm["at"][2].as_f64().unwrap() - 0.0025).abs() < 1e-9, "{fm}");
++    }
++
+     #[test]
+     fn check_rejects_hostile_parameters() {
+         let mut s = Session::default();
+@@ -1046,6 +1115,8 @@ END-ISO-10303-21;
+             json!({"size": 1e308, "gap": 1e308}),
+             json!({"short_edge": -1}),
+             json!({"sliver": 1e9}),
++            json!({"interference": "yes"}),
++            json!({"interference": 1}),
+             json!({"parallel_angle": 90}),
+             json!({"body": "Nope"}),
+             json!({"body": 3}),
+diff --git a/crates/engine/src/cmd/model.rs b/crates/engine/src/cmd/model.rs
+index 0dc7bf1eb2..0ab6599051 100644
+--- a/crates/engine/src/cmd/model.rs
++++ b/crates/engine/src/cmd/model.rs
+@@ -180,4 +180,46 @@ mod temperature_tests {
+             assert!(s.execute("model.units", &bad).is_err(), "{bad}");
+         }
+     }
++
++    #[test]
++    fn check_warns_on_disconnected_part_and_clears_when_tied() {
++        let mut s = Session::default();
++        s.run_script(&json!([
++            {"command": "mesh.node.add", "params": {"label": 1, "xyz": [0, 0, 0]}},
++            {"command": "mesh.node.add", "params": {"label": 2, "xyz": [1, 0, 0]}},
++            {"command": "mesh.node.add", "params": {"label": 3, "xyz": [1, 1, 0]}},
++            {"command": "mesh.node.add", "params": {"label": 4, "xyz": [0, 1, 0]}},
++            {"command": "mesh.node.add", "params": {"label": 5, "xyz": [0, 0, 1]}},
++            {"command": "mesh.node.add", "params": {"label": 6, "xyz": [1, 0, 1]}},
++            {"command": "mesh.node.add", "params": {"label": 7, "xyz": [1, 1, 1]}},
++            {"command": "mesh.node.add", "params": {"label": 8, "xyz": [0, 1, 1]}},
++            {"command": "mesh.node.add", "params": {"label": 9, "xyz": [2, 0, 0]}},
++            {"command": "mesh.node.add", "params": {"label": 10, "xyz": [3, 0, 0]}},
++            {"command": "mesh.node.add", "params": {"label": 11, "xyz": [3, 1, 0]}},
++            {"command": "mesh.node.add", "params": {"label": 12, "xyz": [2, 1, 0]}},
++            {"command": "mesh.node.add", "params": {"label": 13, "xyz": [2, 0, 1]}},
++            {"command": "mesh.node.add", "params": {"label": 14, "xyz": [3, 0, 1]}},
++            {"command": "mesh.node.add", "params": {"label": 15, "xyz": [3, 1, 1]}},
++            {"command": "mesh.node.add", "params": {"label": 16, "xyz": [2, 1, 1]}},
++            {"command": "mesh.element.add", "params": {"label": 1, "kind": "hex8", "nodes": [1, 2, 3, 4, 5, 6, 7, 8]}},
++            {"command": "mesh.element.add", "params": {"label": 2, "kind": "hex8", "nodes": [9, 10, 11, 12, 13, 14, 15, 16]}},
++            {"command": "model.set.create", "params": {"name": "all", "elements": [1, 2]}},
++            {"command": "model.set.create", "params": {"name": "part_b", "elements": [2]}},
++            {"command": "model.set.create", "params": {"name": "fix", "nodes": [1, 4, 5, 8]}},
++            {"command": "model.set.create", "params": {"name": "fa", "faces": [{"element": 1, "face": 4}]}},
++            {"command": "model.set.create", "params": {"name": "fb", "faces": [{"element": 2, "face": 6}]}},
++            {"command": "model.material.create", "params": {"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}}},
++            {"command": "model.section.create", "params": {"name": "Solid", "set": "all", "material": "Steel", "kind": {"type": "solid"}}},
++            {"command": "model.boundary_condition.create", "params": {"name": "Clamp", "type": "fixed", "target": {"set": "fix"}}},
++            {"command": "model.step.create", "params": {"name": "Load", "procedure": {"type": "static"}, "boundary_conditions": ["Clamp"]}}
++        ]))
++        .unwrap();
++        let r = s.execute("model.check", &json!({})).unwrap();
++        let diags = r["diagnostics"].as_array().unwrap();
++        assert!(diags.iter().any(|d| d["severity"] == "warning" && d["message"].as_str().unwrap_or("").contains("set `part_b`")), "{r}");
++        s.execute("interaction.tie", &json!({"name": "Join", "main": "fa", "secondary": "fb"})).unwrap();
++        let after = s.execute("model.check", &json!({})).unwrap();
++        let diags = after["diagnostics"].as_array().unwrap();
++        assert!(diags.iter().all(|d| !d["message"].as_str().unwrap_or("").contains("not connected to any active boundary condition")), "{after}");
++    }
+ }
+diff --git a/crates/engine/src/schema.rs b/crates/engine/src/schema.rs
+index e32374ae6c..cc3c8279dc 100644
+--- a/crates/engine/src/schema.rs
++++ b/crates/engine/src/schema.rs
+@@ -499,7 +499,8 @@ pub enum Dim {
+     /// the translations, √mass·length for the rotations (a half power of the mass unit, which no
+     /// [`Quantity`] holds).
+     Participation,
+-    /// A geometry check finding's `value` or `limit`: an area for a `small_face`, else a length.
++    /// A geometry check finding's `value` or `limit`: an area for a `small_face`, a volume for an
++    /// `interference`, else a length.
+     Finding,
+     /// Any other quantity.
+     Of(Quantity),
+@@ -587,7 +588,11 @@ impl Dim {
+             }
+             Dim::FanCurve => Some(if index == 0 { Q::VolumeFlow } else { Q::Pressure }),
+             Dim::PsdCurve => Some(if index == 0 { Q::Frequency } else { Q::AccelerationPsd }),
+-            Dim::Finding => Some(if parent.and_then(|p| p.get("kind")).and_then(Value::as_str) == Some("small_face") { Q::Area } else { Q::Length }),
++            Dim::Finding => Some(match parent.and_then(|p| p.get("kind")).and_then(Value::as_str) {
++                Some("small_face") => Q::Area,
++                Some("interference") => Q::Volume,
++                _ => Q::Length,
++            }),
+             d => d.quantity(),
+         }
+     }
+diff --git a/crates/engine/src/view.rs b/crates/engine/src/view.rs
+index e84261f229..f3f84fd1aa 100644
+--- a/crates/engine/src/view.rs
++++ b/crates/engine/src/view.rs
+@@ -354,6 +354,8 @@ pub struct GeometryMark {
+     pub faces: Vec<(String, u32)>,
+     /// A short edge's polyline (empty for the other kinds).
+     pub path: Vec<[f64; 3]>,
++    /// An overlap's edges (interference; empty for the other kinds).
++    pub polylines: Vec<Vec<[f64; 3]>>,
+     pub at: [f64; 3],
+     /// A small or sliver face, by body and persistent name: what `geometry.face.absorb`
+     /// `from_check` absorbs.
+@@ -393,7 +395,7 @@ pub fn draw_geometry_marks(scene: &mut Scene, display: &DisplayMesh, bodies: &[&
+     // The marks are on the geometry, in millimetres.
+     let point = |p: [f64; 3]| Vec3::from(crate::units::geometry_point(p));
+     for m in &marks.marks {
+-        for w in m.path.windows(2) {
++        for w in m.path.windows(2).chain(m.polylines.iter().flat_map(|l| l.windows(2))) {
+             if let [a, b] = w {
+                 scene.on_top.push(SceneLine { a: point(*a), b: point(*b), color, width: MARK_WIDTH });
+             }
+diff --git a/crates/geometry/src/check.rs b/crates/geometry/src/check.rs
+index f3a05fa3e4..2df78460c7 100644
+--- a/crates/geometry/src/check.rs
++++ b/crates/geometry/src/check.rs
+@@ -10,6 +10,14 @@
+ //! - **near faces**: two nearly parallel faces closer than `gap × size` without touching: a gap
+ //!   between bodies or cells that almost meet, faces that overlap, or a wall thinner than the gap.
+ //!
++//! Between bodies, [`interference`] finds the pairs whose solids **overlap**: the kernel's boolean
++//! intersection of the two encloses more than a skin one linear tolerance thick over its surface
++//! (the distance below which the kernel takes two points as one), so bodies that only touch are
++//! not listed. An imported assembly has them where a press fit is modelled at nominal size or a
++//! part was placed twice; meshed as they are, the overlap counts its material twice. Candidate
++//! pairs come from a sweep and prune over the bodies' boxes (D. Baraff, "Dynamic simulation of
++//! non-penetrating rigid bodies", PhD thesis, Cornell University, 1992, §6.2).
++//!
+ //! Every finding names the body, its persistent face and edge names, the measured value, the
+ //! limit it fell below and a point to look at. The check reads the geometry and changes nothing.
+ 
+@@ -53,10 +61,11 @@ pub enum Kind {
+     SmallFace,
+     SliverFace,
+     NearFaces,
++    Interference,
+ }
+ 
+ impl Kind {
+-    pub const ALL: [Kind; 4] = [Kind::ShortEdge, Kind::SmallFace, Kind::SliverFace, Kind::NearFaces];
++    pub const ALL: [Kind; 5] = [Kind::ShortEdge, Kind::SmallFace, Kind::SliverFace, Kind::NearFaces, Kind::Interference];
+ 
+     pub fn name(self) -> &'static str {
+         match self {
+@@ -64,6 +73,7 @@ impl Kind {
+             Kind::SmallFace => "small_face",
+             Kind::SliverFace => "sliver_face",
+             Kind::NearFaces => "near_faces",
++            Kind::Interference => "interference",
+         }
+     }
+ }
+@@ -82,9 +92,16 @@ pub struct Finding {
+     pub face_indices: Vec<u32>,
+     /// The edge's polyline, for a short edge (empty otherwise), for drawing it.
+     pub path: Vec<[f64; 3]>,
+-    /// The body of the second face, for near faces.
++    /// The faces to mark on either body, by body name and face index (interference; empty
++    /// otherwise: `face_indices` are marked).
++    pub mark_faces: Vec<(String, u32)>,
++    /// The overlap's edges, for an interference (empty otherwise), for drawing it.
++    pub polylines: Vec<Vec<[f64; 3]>>,
++    /// The body of the second face, for near faces; the larger body, for interference.
+     pub other_body: Option<String>,
+-    /// The measure: length (mm), area (mm²), width (mm) or distance (mm).
++    /// The overlap's share of the smaller body's volume, for interference.
++    pub share: Option<f64>,
++    /// The measure: length (mm), area (mm²), width (mm), distance (mm) or overlap volume (mm³).
+     pub value: f64,
+     /// The limit `value` fell below, in the same unit.
+     pub limit: f64,
+@@ -136,7 +153,10 @@ pub fn check(bodies: &[&Shape], options: &CheckOptions) -> Result<Vec<Finding>>
+                     faces: distinct.iter().map(|&f| shape.face_label(f)).collect(),
+                     face_indices: distinct.iter().copied().collect(),
+                     path: e.points.clone(),
++                    mark_faces: Vec::new(),
++                    polylines: Vec::new(),
+                     other_body: None,
++                    share: None,
+                     value: length,
+                     limit,
+                     at: e.point_at(0.5).unwrap_or_default(),
+@@ -179,6 +199,127 @@ pub fn check(bodies: &[&Shape], options: &CheckOptions) -> Result<Vec<Finding>>
+     Ok(findings)
+ }
+ 
++/// Most pairs of bodies [`interference`] intersects; past it the search stops and says so.
++pub const MAX_INTERFERENCE_PAIRS: usize = 1000;
++
++/// A pair of bodies [`interference`] could not intersect, and why: not checked, never passed.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct UncheckedPair {
++    pub body: String,
++    pub other_body: String,
++    pub reason: String,
++}
++
++/// What [`interference`] found.
++#[derive(Debug, Clone, Default, PartialEq)]
++pub struct Interference {
++    /// One [`Kind::Interference`] finding per overlapping pair, the largest overlap first:
++    /// `body` is the smaller body, `value` the overlap volume, `limit` the skin volume at or
++    /// below which it counts as touching, `share` its part of the smaller body, `at` its centroid.
++    pub findings: Vec<Finding>,
++    pub unchecked: Vec<UncheckedPair>,
++    /// `(checked, candidates)` when there were more than [`MAX_INTERFERENCE_PAIRS`] candidates.
++    pub stopped: Option<(usize, usize)>,
++    /// What the check could not do for a pair it found (an overlap it could not draw).
++    pub warnings: Vec<String>,
++}
++
++/// The pairs of `bodies` whose solids overlap. Sheets (no volume) are skipped and mesh bodies
++/// are listed as unchecked; candidates are pairs whose boxes, grown by the linear tolerance, meet.
++pub fn interference(bodies: &[&Shape]) -> Result<Interference> {
++    interference_capped(bodies, MAX_INTERFERENCE_PAIRS)
++}
++
++fn interference_capped(bodies: &[&Shape], cap: usize) -> Result<Interference> {
++    let grow = crate::LINEAR_TOLERANCE;
++    let mut out = Interference::default();
++    let mut boxes = Vec::with_capacity(bodies.len());
++    let mut volumes = Vec::with_capacity(bodies.len());
++    for (i, shape) in bodies.iter().enumerate() {
++        let m = shape.measure()?;
++        volumes.push(m.volume);
++        if (m.volume > 0.0 && m.volume.is_finite()) || shape.is_mesh() {
++            boxes.push((i, m.bbox_min.map(|v| v - grow), m.bbox_max.map(|v| v + grow)));
++        }
++    }
++    // Sweep and prune along x, then the y and z overlap.
++    boxes.sort_by(|a, b| a.1[0].total_cmp(&b.1[0]).then(a.0.cmp(&b.0)));
++    let mut pairs = Vec::new();
++    let mut candidates = 0usize;
++    for (k, a) in boxes.iter().enumerate() {
++        for b in boxes.get(k + 1..).unwrap_or_default() {
++            if b.1[0] > a.2[0] {
++                break;
++            }
++            if (1..3).all(|d| a.1[d] <= b.2[d] && b.1[d] <= a.2[d]) {
++                candidates = candidates.saturating_add(1);
++                if pairs.len() < cap {
++                    pairs.push((a.0.min(b.0), a.0.max(b.0)));
++                }
++            }
++        }
++    }
++    if candidates > cap {
++        out.stopped = Some((pairs.len(), candidates));
++    }
++    pairs.sort_unstable();
++    for (i, j) in pairs {
++        let (Some(&a), Some(&b)) = (bodies.get(i), bodies.get(j)) else { continue };
++        let unchecked = |reason: String| UncheckedPair { body: a.name.clone(), other_body: b.name.clone(), reason };
++        if a.is_mesh() || b.is_mesh() {
++            out.unchecked.push(unchecked("a mesh body cannot be intersected as a B-rep solid".into()));
++            continue;
++        }
++        let common = match a.overlap(b) {
++            Ok(Some(c)) => c,
++            Ok(None) => continue,
++            Err(e) => {
++                out.unchecked.push(unchecked(e.to_string()));
++                continue;
++            }
++        };
++        let m = &common.measure;
++        // A skin one tolerance thick over the overlap's surface is touching, not overlap.
++        let skin = grow * m.area.max(0.0);
++        if !(m.volume.is_finite() && m.volume > skin) {
++            continue;
++        }
++        let (va, vb) = (volumes.get(i).copied().unwrap_or(0.0), volumes.get(j).copied().unwrap_or(0.0));
++        let smaller = va.min(vb);
++        let share = if smaller > 0.0 { (m.volume / smaller).min(1.0) } else { 1.0 };
++        let polylines = match common.edges {
++            Ok(edges) => edges,
++            Err(e) => {
++                out.warnings
++                    .push(format!("the overlap of `{}` and `{}` is listed but not drawn: its edges could not be tessellated ({e})", a.name, b.name));
++                Vec::new()
++            }
++        };
++        // The smaller body first: the one an analyst would most likely cut or leave out.
++        let (first, second, first_faces, second_faces) =
++            if va <= vb { (a, b, &common.faces, &common.other_faces) } else { (b, a, &common.other_faces, &common.faces) };
++        let mut mark_faces: Vec<(String, u32)> = first_faces.iter().map(|&f| (first.name.clone(), f)).collect();
++        mark_faces.extend(second_faces.iter().map(|&f| (second.name.clone(), f)));
++        out.findings.push(Finding {
++            kind: Kind::Interference,
++            body: first.name.clone(),
++            edge: None,
++            faces: first_faces.iter().map(|&f| first.face_label(f)).collect(),
++            face_indices: Vec::new(),
++            path: Vec::new(),
++            mark_faces,
++            polylines,
++            other_body: Some(second.name.clone()),
++            share: Some(share),
++            value: m.volume,
++            limit: skin,
++            at: m.centroid,
++        });
++    }
++    out.findings.sort_by(|a, b| b.value.total_cmp(&a.value).then_with(|| a.body.cmp(&b.body)).then_with(|| a.other_body.cmp(&b.other_body)));
++    Ok(out)
++}
++
+ fn face_finding(kind: Kind, shape: &Shape, f: u32, value: f64, limit: f64, at: [f64; 3]) -> Finding {
+     Finding {
+         kind,
+@@ -187,7 +328,10 @@ fn face_finding(kind: Kind, shape: &Shape, f: u32, value: f64, limit: f64, at: [
+         faces: vec![shape.face_label(f)],
+         face_indices: vec![f],
+         path: Vec::new(),
++        mark_faces: Vec::new(),
++        polylines: Vec::new(),
+         other_body: None,
++        share: None,
+         value,
+         limit,
+         at,
+@@ -298,7 +442,10 @@ fn near_faces(bodies: &[&Shape], tris: &[Tri], adjacent: &BTreeSet<(usize, u32,
+             faces: vec![sa.face_label(fa), sb.face_label(fb)],
+             face_indices: vec![fa, fb],
+             path: Vec::new(),
++            mark_faces: Vec::new(),
++            polylines: Vec::new(),
+             other_body: Some(sb.name.clone()),
++            share: None,
+             value: d,
+             limit: gap,
+             at,
+@@ -420,4 +567,85 @@ mod tests {
+         let c = crate::block([0.0, 0.0, 10.0], [10.0, 10.0, 20.0]).unwrap();
+         assert!(check(&[&a, &c], &CheckOptions::new(2.0)).unwrap().is_empty());
+     }
++
++    fn named(name: &str, a: [f64; 3], b: [f64; 3]) -> Shape {
++        let mut s = crate::block(a, b).unwrap();
++        s.name = name.into();
++        s
++    }
++
++    /// Overlapping blocks are listed with their common volume, share and centroid, the smaller
++    /// body first, edges to draw and faces to mark; a body inside another overlaps it; a block on
++    /// the other's face, and one apart, are not listed.
++    #[test]
++    fn interference_lists_overlaps_but_not_contacts() {
++        let base = named("Base", [0.0; 3], [10.0; 3]);
++        let pin = named("Pin", [8.0, 4.0, 4.0], [12.0, 6.0, 6.0]);
++        let lid = named("Lid", [0.0, 0.0, 10.0], [10.0, 10.0, 12.0]);
++        let far = named("Far", [20.0; 3], [21.0; 3]);
++        let core = named("Core", [2.0; 3], [3.0; 3]);
++        let r = interference(&[&base, &pin, &lid, &far, &core]).unwrap();
++        assert!(r.unchecked.is_empty() && r.stopped.is_none() && r.warnings.is_empty(), "{r:?}");
++        assert_eq!(r.findings.len(), 2, "{:?}", r.findings);
++        let f = &r.findings[0];
++        assert_eq!((f.kind, f.body.as_str(), f.other_body.as_deref()), (Kind::Interference, "Pin", Some("Base")));
++        assert!((f.value - 8.0).abs() < 1e-6 && (f.at[0] - 9.0).abs() < 1e-6, "{f:?}");
++        assert!((f.share.unwrap() - 0.5).abs() < 1e-9, "half the pin: {f:?}");
++        assert!(f.limit > 0.0 && f.limit < 1e-3, "{f:?}");
++        assert!(!f.polylines.is_empty() && !f.mark_faces.is_empty(), "{f:?}");
++        let g = &r.findings[1];
++        assert_eq!((g.body.as_str(), g.other_body.as_deref()), ("Core", Some("Base")), "a body inside another overlaps it");
++        assert!((g.value - 1.0).abs() < 1e-6 && (g.share.unwrap() - 1.0).abs() < 1e-9, "{g:?}");
++    }
++
++    /// The kernel's tolerance, not the element size, decides what is touching: a press fit of
++    /// 0.05 mm over a 25 × 25 mm face (31 mm³) is listed whatever size the mesh will have.
++    #[test]
++    fn a_thin_press_fit_is_an_overlap() {
++        let hub = named("Hub", [0.0; 3], [25.0, 25.0, 25.0]);
++        let shaft = named("Shaft", [24.95, 0.0, 0.0], [50.0, 25.0, 25.0]);
++        let r = interference(&[&hub, &shaft]).unwrap();
++        assert_eq!(r.findings.len(), 1, "{r:?}");
++        assert!((r.findings[0].value - 31.25).abs() < 1e-6, "{:?}", r.findings[0]);
++    }
++
++    /// Past the pair cap the search stops, says how far it got, and keeps what it found.
++    #[test]
++    fn interference_stops_at_its_pair_cap() {
++        let boxes: Vec<Shape> = (0..4).map(|i| named(&format!("B{i}"), [f64::from(i), 0.0, 0.0], [f64::from(i) + 5.0, 5.0, 5.0])).collect();
++        let refs: Vec<&Shape> = boxes.iter().collect();
++        let r = interference_capped(&refs, 2).unwrap();
++        assert_eq!(r.findings.len(), 2, "{r:?}");
++        assert_eq!(r.stopped, Some((2, 6)));
++    }
++
++    /// On a split face the overlap names the piece it reaches, not the other one.
++    #[test]
++    fn interference_names_the_piece_of_a_split_face() {
++        use crate::sample::{self, Plate};
++        let d = crate::open_design(&sample::plate_design(&Plate::default()).unwrap()).unwrap();
++        let plate = &d.bodies[0];
++        let surfaces = plate.face_surfaces().unwrap();
++        let top = plate
++            .faces()
++            .iter()
++            .zip(&surfaces)
++            .find(|(_, s)| matches!(s, Some(crate::FaceSurface::Plane { normal, point }) if normal[2] > 0.5 && point[2] > 9.0))
++            .unwrap()
++            .0
++            .name
++            .clone();
++        let split =
++            crate::face_split::FaceSplit { name: "S".into(), body: plate.name.clone(), face: top, point: [30.0, 0.0, 0.0], normal: [1.0, 0.0, 0.0] };
++        let d = d.split(&[split]).unwrap();
++        assert!(d.errors.is_empty(), "{:?}", d.errors);
++        let plate = &d.bodies[0];
++        let block = named("Block", [32.0, 2.0, 8.0], [38.0, 8.0, 12.0]);
++        let r = interference(&[plate, &block]).unwrap();
++        assert_eq!(r.findings.len(), 1, "{r:?}");
++        let f = &r.findings[0];
++        let on_plate: Vec<String> = f.mark_faces.iter().filter(|(b, _)| *b == plate.name).map(|(_, i)| plate.face_label(*i)).collect();
++        assert!(on_plate.iter().any(|n| n.contains("split:S:b")), "{on_plate:?}");
++        assert!(on_plate.iter().all(|n| !n.contains("split:S:a")), "{on_plate:?}");
++    }
+ }
+diff --git a/crates/geometry/src/face_split.rs b/crates/geometry/src/face_split.rs
+index 93d25d74ce..2770281c7d 100644
+--- a/crates/geometry/src/face_split.rs
++++ b/crates/geometry/src/face_split.rs
+@@ -124,6 +124,31 @@ impl Shape {
+     }
+ }
+ 
++/// The faces face `face` is in after `cuts`: itself, or the pieces of it whose side of each
++/// plane the box `lo`–`hi` reaches (a cut keeps the negative side as `a`, the other as `b`).
++pub(crate) fn pieces(cuts: &[Cut], face: u32, lo: [f64; 3], hi: [f64; 3]) -> Vec<u32> {
++    let mut out = vec![face];
++    for c in cuts {
++        if !out.contains(&c.a) {
++            continue;
++        }
++        let corners = (0..8).map(|k| [0, 1, 2].map(|d| if k >> d & 1 == 0 { lo[d] } else { hi[d] }));
++        let (mut neg, mut pos) = (false, false);
++        for p in corners {
++            let s = signed(c, p);
++            neg |= s <= 0.0;
++            pos |= s >= 0.0;
++        }
++        if !neg {
++            out.retain(|&f| f != c.a);
++        }
++        if pos {
++            out.push(c.b);
++        }
++    }
++    out
++}
++
+ /// `mesh` with each of `cuts` applied in order (see the module docs).
+ pub(crate) fn apply(mesh: &mut SurfaceMesh, cuts: &[Cut]) {
+     for c in cuts {
+diff --git a/crates/geometry/src/lib.rs b/crates/geometry/src/lib.rs
+index 10a240a68b..12ec65c133 100644
+--- a/crates/geometry/src/lib.rs
++++ b/crates/geometry/src/lib.rs
+@@ -36,6 +36,8 @@ pub mod sample;
+ #[cfg(feature = "scripts")]
+ mod script;
+ mod step_export;
++use std::collections::BTreeSet;
++
+ pub use step_export::{StepBody, export_named_step};
+ pub mod stitch;
+ pub mod virtual_faces;
+@@ -99,7 +101,7 @@ fn tess_error(e: solidcore_tess::TessError) -> KernelError {
+ }
+ 
+ /// SolidCraft's linear modelling tolerance (mm): points closer than this are the same point.
+-const LINEAR_TOLERANCE: f64 = solidcraft_geom::LINEAR_TOL;
++pub(crate) const LINEAR_TOLERANCE: f64 = solidcraft_geom::LINEAR_TOL;
+ 
+ /// The smallest triangle angle the analysis mesh of the B-rep faces is shaped to (degrees; at
+ /// most `solidcore_tess::MAX_MESH_MIN_ANGLE`, 30). Ruppert refinement is guaranteed to end for
+@@ -189,6 +191,23 @@ pub struct Measure {
+     pub faces: usize,
+ }
+ 
++/// Most edge polylines kept from one overlap, for marking it.
++pub const MAX_OVERLAP_EDGES: usize = 200;
++
++/// What two solids have in common ([`Shape::overlap`]).
++#[derive(Debug, Clone, PartialEq)]
++pub struct Overlap {
++    /// Volume, area, centroid and box of the common solid.
++    pub measure: Measure,
++    /// The faces of the first shape and of the other (indices into their [`Shape::faces`]) that
++    /// bound the common solid.
++    pub faces: Vec<u32>,
++    pub other_faces: Vec<u32>,
++    /// The common solid's edges as polylines (at most [`MAX_OVERLAP_EDGES`]), or why it could not
++    /// be tessellated.
++    pub edges: std::result::Result<Vec<Vec<[f64; 3]>>, String>,
++}
++
+ /// A triangulated boundary surface: the input to volume meshing.
+ #[derive(Debug, Clone, Default, PartialEq)]
+ pub struct SurfaceMesh {
+@@ -403,6 +422,56 @@ impl Shape {
+         Ok(guard("shells", || Ok(self.body.shell_count()))?)
+     }
+ 
++    /// The solid `self` and `other` have in common (a kernel boolean intersection): `None` when
++    /// they are apart or only touch (a shared face or edge encloses no volume).
++    pub fn overlap(&self, other: &Shape) -> Result<Option<Overlap>> {
++        let common = guard("overlap", || solidcraft_kernel::boolean(&self.body, &other.body, solidcraft_kernel::BoolOp::Intersect))?;
++        let Some(body) = common else { return Ok(None) };
++        let m = guard("measure overlap", || solidcraft_kernel::measure(&body))?;
++        let measure = Measure {
++            volume: m.volume,
++            area: m.area,
++            centroid: xyz(m.centroid),
++            bbox_min: xyz(m.bbox.min),
++            bbox_max: xyz(m.bbox.max),
++            faces: m.faces,
++        };
++        // The faces of each operand the overlap's boundary came from (the boolean's history), as
++        // this shape's faces: merged faces as one, a split face as the pieces the overlap reaches.
++        let (mut mine, mut theirs) = (BTreeSet::new(), BTreeSet::new());
++        if let Some(h) = body.history() {
++            for origin in h.faces.iter().flat_map(|f| &f.origins) {
++                if let solidcraft_kernel::history::FaceOrigin::Face { operand, face } = *origin {
++                    let (shape, into) = match operand {
++                        0 => (self, &mut mine),
++                        1 => (other, &mut theirs),
++                        _ => continue,
++                    };
++                    into.extend(shape.faces_of_brep(face, &measure));
++                }
++            }
++        }
++        let shape = Shape { name: String::new(), body, faces: Vec::new(), face_map: Vec::new(), cuts: Vec::new(), color: None };
++        let edges = shape
++            .size()
++            .and_then(|diagonal| shape.tessellate((diagonal * EDGE_TOLERANCE).max(1e-4)))
++            .map(|mesh| shape.edges_of(&mesh).into_iter().map(|e| e.points).filter(|p| p.len() >= 2).take(MAX_OVERLAP_EDGES).collect());
++        Ok(Some(Overlap {
++            measure,
++            faces: mine.into_iter().collect(),
++            other_faces: theirs.into_iter().collect(),
++            edges: edges.map_err(|e| e.to_string()),
++        }))
++    }
++
++    /// The faces of this shape (indices into [`Shape::faces`]) that B-rep face `face` became: its
++    /// merged face, or the pieces of a split face that `near`'s box reaches.
++    fn faces_of_brep(&self, face: usize, near: &Measure) -> Vec<u32> {
++        let merged = if self.face_map.is_empty() { u32::try_from(face).ok() } else { self.face_map.get(face).copied() };
++        let Some(v) = merged else { return Vec::new() };
++        face_split::pieces(&self.cuts, v, near.bbox_min, near.bbox_max)
++    }
++
+     pub fn measure(&self) -> Result<Measure> {
+         let m = guard("measure", || solidcraft_kernel::measure(&self.body))?;
+         Ok(Measure {
+@@ -567,6 +636,11 @@ impl Shape {
+         })
+     }
+ 
++    /// Whether the body is a triangle mesh rather than a B-rep (an imported surface).
++    pub fn is_mesh(&self) -> bool {
++        self.body.is_mesh()
++    }
++
+     /// Whether some face is made of several B-rep faces ([`virtual_faces`]).
+     pub fn has_merged_faces(&self) -> bool {
+         !self.face_map.is_empty()
+diff --git a/crates/model/src/check.rs b/crates/model/src/check.rs
+index a2ca596d68..4117d6f8c1 100644
+--- a/crates/model/src/check.rs
++++ b/crates/model/src/check.rs
+@@ -11,7 +11,9 @@ use serde::{Deserialize, Serialize};
+ 
+ use crate::connector::axis_zero;
+ use crate::loads::Distribution;
+-use crate::{BoundaryCondition, Elastic, ElementKind, Error, Extent, FluidDomain, Load, Model, Procedure, Result, SectionKind, Target};
++use crate::{
++    BoundaryCondition, ContactSurfaces, Elastic, ElementKind, Error, Extent, FluidDomain, Load, Model, Procedure, Result, SectionKind, Target,
++};
+ 
+ /// Phrase starting the warning and refusal for contact in a linear static step, matched by UI
+ /// quick-fixes to offer switching the step to nonlinear static.
+@@ -843,6 +845,8 @@ impl Model {
+             d.error("model", "there is no analysis step");
+         }
+         let all_grounded = std::cell::OnceCell::new();
++        // The mesh joined into parts, built for the first step that asks.
++        let parts = std::cell::OnceCell::new();
+         let idle: BTreeSet<&str> = self.idle_steps().map(|s| s.name.as_str()).collect();
+         for s in &self.steps {
+             let subject = format!("step `{}`", s.name);
+@@ -1061,6 +1065,13 @@ impl Model {
+                 && !*all_grounded.get_or_init(|| self.all_components_grounded(&resolved))
+             {
+                 d.warning(&subject, "no boundary condition is active, so the model is free to move as a rigid body");
++            } else if matches!(s.procedure, Procedure::Static {} | Procedure::NonlinearStatic(_) | Procedure::Buckle { .. }) {
++                // Parts nothing holds make the stiffness singular in static, nonlinear static and
++                // buckling steps; frequency steps allow free rigid-body modes.
++                let cp = parts.get_or_init(|| self.connected_parts(&resolved, &fluid_cells));
++                for warning in self.unheld_parts(cp, &resolved, s) {
++                    d.warning(&subject, warning);
++                }
+             }
+         }
+         // Amplitudes are functions of the step time ([`crate::amplitudes`]): a step that applies
+@@ -1667,57 +1678,25 @@ impl Model {
+         if grounded.is_empty() {
+             return false;
+         }
+-        let mut ids: BTreeMap<u32, usize> = BTreeMap::new();
+-        let mut parent: Vec<usize> = Vec::new();
+-        let id = |ids: &mut BTreeMap<u32, usize>, parent: &mut Vec<usize>, label: u32| -> usize {
+-            *ids.entry(label).or_insert_with(|| {
+-                let i = parent.len();
+-                parent.push(i);
+-                i
+-            })
+-        };
+-        let find = |parent: &mut Vec<usize>, mut x: usize| -> usize {
+-            while parent[x] != x {
+-                parent[x] = parent[parent[x]];
+-                x = parent[x];
+-            }
+-            x
+-        };
+-        let union_pair = |ids: &mut BTreeMap<u32, usize>, parent: &mut Vec<usize>, a: u32, b: u32| {
+-            let ia = id(ids, parent, a);
+-            let ib = id(ids, parent, b);
+-            let ra = find(parent, ia);
+-            let rb = find(parent, ib);
+-            parent[rb] = ra;
+-        };
+-        let union_all = |ids: &mut BTreeMap<u32, usize>, parent: &mut Vec<usize>, nodes: &[u32]| {
+-            let Some(&first) = nodes.first() else { return };
+-            let i0 = id(ids, parent, first);
+-            let r0 = find(parent, i0);
+-            for &n in &nodes[1..] {
+-                let ik = id(ids, parent, n);
+-                let rk = find(parent, ik);
+-                parent[rk] = r0;
+-            }
+-        };
++        let mut uf = UnionFind::default();
+         for el in self.elements.values() {
+-            union_all(&mut ids, &mut parent, &el.nodes);
++            uf.union_slice(&el.nodes);
+         }
+         for m in &resolved.masses {
+-            id(&mut ids, &mut parent, m.node);
++            uf.id(m.node);
+         }
+         for s in &resolved.springs {
+-            id(&mut ids, &mut parent, s.first);
++            uf.id(s.first);
+             if let Some(b) = s.second {
+-                id(&mut ids, &mut parent, b);
++                uf.id(b);
+             }
+         }
+         for c in &resolved.connectors {
+-            id(&mut ids, &mut parent, c.first);
++            uf.id(c.first);
+             if let Some(b) = c.second {
+-                id(&mut ids, &mut parent, b);
++                uf.id(b);
+                 if Self::connector_restrains_all_dofs(c, planar, twist) {
+-                    union_pair(&mut ids, &mut parent, c.first, b);
++                    uf.union_pair(c.first, b);
+                 }
+             }
+         }
+@@ -1725,35 +1704,216 @@ impl Model {
+             if let (Some(&rp), Some(set)) = (resolved.reference_point_nodes.get(&c.reference_point), resolved.sets.get(&c.set))
+                 && !set.nodes.is_empty()
+             {
+-                let irp = id(&mut ids, &mut parent, rp);
+-                let rp_id = find(&mut parent, irp);
+                 for &n in &set.nodes {
+-                    let in_id = id(&mut ids, &mut parent, n);
+-                    let rn = find(&mut parent, in_id);
+-                    parent[rn] = rp_id;
++                    uf.union_pair(rp, n);
+                 }
+             }
+         }
+         for t in self.ties.values() {
+-            if let (Some(main), Some(sec)) = (resolved.sets.get(&t.main), resolved.sets.get(&t.secondary))
+-                && let Some(&anchor) = main.nodes.first()
+-                && !sec.nodes.is_empty()
++            if let (Some(main), Some(sec)) = (resolved.sets.get(&t.main), resolved.sets.get(&t.secondary)) {
++                uf.union_groups(&main.nodes, &sec.nodes);
++            }
++        }
++        if uf.parent.is_empty() {
++            return false;
++        }
++        let grounded_ids: Vec<usize> = grounded.into_iter().filter_map(|l| uf.ids.get(&l).copied()).collect();
++        let grounded_roots: BTreeSet<usize> = grounded_ids.into_iter().map(|i| uf.find(i)).collect();
++        (0..uf.parent.len()).all(|i| grounded_roots.contains(&uf.find(i)))
++    }
++
++    /// Connected parts of the structural mesh, grouped through shared element nodes, ties,
++    /// couplings, contacts, two-point springs (not dashpots) and two-point connectors (each holds a
++    /// stiffness or a locked direction). The grouping is generous (every node of a tie's, contact's or coupling's sets
++    /// joins one part), so a part it leaves alone is certainly free.
++    fn connected_parts(&self, resolved: &Resolved, fluid_cells: &BTreeSet<u32>) -> ConnectedParts {
++        let mut uf = UnionFind::default();
++        for (label, el) in &self.elements {
++            if !fluid_cells.contains(label) {
++                uf.union_slice(&el.nodes);
++            }
++        }
++        for t in self.ties.values() {
++            if let (Some(main), Some(sec)) = (resolved.sets.get(&t.main), resolved.sets.get(&t.secondary)) {
++                uf.union_groups(&main.nodes, &sec.nodes);
++            }
++        }
++        for c in self.couplings.values() {
++            if let (Some(&rp), Some(set)) = (resolved.reference_point_nodes.get(&c.reference_point), resolved.sets.get(&c.set)) {
++                for &n in &set.nodes {
++                    uf.union_pair(rp, n);
++                }
++            }
++        }
++        let mut everything_touches = false;
++        for c in self.contacts.values() {
++            match &c.surfaces {
++                ContactSurfaces::Pair { main, secondary } => {
++                    if let (Some(m), Some(sec)) = (resolved.sets.get(main), resolved.sets.get(secondary)) {
++                        uf.union_groups(&m.nodes, &sec.nodes);
++                    }
++                }
++                ContactSurfaces::General { surface: Some(set) } => {
++                    if let Some(r) = resolved.sets.get(set) {
++                        uf.union_slice(&r.nodes);
++                    }
++                }
++                // Every exterior face against every other: anything may touch anything.
++                ContactSurfaces::General { surface: None } => everything_touches = true,
++            }
++        }
++        for s in &resolved.springs {
++            if !s.dashpot
++                && let Some(b) = s.second
+             {
+-                union_all(&mut ids, &mut parent, &main.nodes);
+-                let ia = id(&mut ids, &mut parent, anchor);
+-                let r0 = find(&mut parent, ia);
+-                for &n in &sec.nodes {
+-                    let ik = id(&mut ids, &mut parent, n);
+-                    let rk = find(&mut parent, ik);
+-                    parent[rk] = r0;
++                uf.union_pair(s.first, b);
++            }
++        }
++        for c in &resolved.connectors {
++            if let Some(b) = c.second {
++                uf.union_pair(c.first, b);
++            }
++        }
++
++        let mut root_to_part: BTreeMap<usize, usize> = BTreeMap::new();
++        let mut part_elements: Vec<Vec<u32>> = Vec::new();
++        for (&label, el) in &self.elements {
++            if fluid_cells.contains(&label) {
++                continue;
++            }
++            let Some(&first) = el.nodes.first() else { continue };
++            let Some(&nid) = uf.ids.get(&first) else { continue };
++            let root = uf.find(nid);
++            let idx = *root_to_part.entry(root).or_insert_with(|| {
++                let i = part_elements.len();
++                part_elements.push(Vec::new());
++                i
++            });
++            if let Some(list) = part_elements.get_mut(idx) {
++                list.push(label);
++            }
++        }
++
++        let mut node_part = BTreeMap::new();
++        let all_nodes: Vec<(u32, usize)> = uf.ids.iter().map(|(&n, &id)| (n, id)).collect();
++        for (node, id) in all_nodes {
++            let root = uf.find(id);
++            if let Some(&part_idx) = root_to_part.get(&root) {
++                node_part.insert(node, part_idx);
++            }
++        }
++
++        let mut elem_part: BTreeMap<u32, usize> = BTreeMap::new();
++        for (idx, elems) in part_elements.iter().enumerate() {
++            for &e in elems {
++                elem_part.insert(e, idx);
++            }
++        }
++        let mut exclusive_sets: Vec<Vec<&str>> = vec![Vec::new(); part_elements.len()];
++        let mut shared_sets: Vec<Vec<&str>> = vec![Vec::new(); part_elements.len()];
++        for (name, r) in &resolved.sets {
++            if r.elements.is_empty() {
++                continue;
++            }
++            let touched: BTreeSet<usize> = r.elements.iter().filter_map(|e| elem_part.get(e).copied()).collect();
++            if touched.len() == 1
++                && let Some(&only) = touched.first()
++                && let Some(slot) = exclusive_sets.get_mut(only)
++            {
++                slot.push(name.as_str());
++            } else {
++                for p in touched {
++                    if let Some(slot) = shared_sets.get_mut(p) {
++                        slot.push(name.as_str());
++                    }
+                 }
+             }
+         }
+-        if parent.is_empty() {
+-            return false;
++
++        let format_names = |singular: &str, plural: &str, names: &[&str]| -> String {
++            let shown: Vec<String> = names.iter().take(LISTED).map(|n| format!("`{n}`")).collect();
++            let head = if names.len() == 1 { singular } else { plural };
++            match names.len().saturating_sub(LISTED) {
++                0 => format!("{head} {}", shown.join(", ")),
++                more => format!("{head} {}, and {more} more", shown.join(", ")),
++            }
++        };
++        let mut parts = Vec::with_capacity(part_elements.len());
++        for (idx, elems) in part_elements.into_iter().enumerate() {
++            let mut bodies: BTreeSet<&str> = BTreeSet::new();
++            for &e in &elems {
++                if let Some(tag) = self.classification.elements().get(&e).and_then(|t| t.region)
++                    && let Some(entity) = self.classification.entity(tag)
++                {
++                    bodies.insert(entity.body.as_str());
++                }
++            }
++            let label = if !bodies.is_empty() {
++                let names: Vec<&str> = bodies.into_iter().collect();
++                format_names("body", "bodies", &names)
++            } else if let Some(sets) = exclusive_sets.get(idx).filter(|s| !s.is_empty()) {
++                format_names("set", "sets", sets)
++            } else if let Some(sets) = shared_sets.get(idx).filter(|s| !s.is_empty()) {
++                format_names("set", "sets", sets)
++            } else {
++                format!("elements {}", first_labels(&elems))
++            };
++            parts.push(ConnectedPart { label, elements: elems.len() });
++        }
++        ConnectedParts { parts, node_part, everything_touches }
++    }
++
++    /// The warnings for the parts that nothing active in `step` holds: no structural boundary
++    /// condition (directional supports included), grounded spring or grounded connector on any of
++    /// their nodes. At most [`LISTED`], then how many more.
++    fn unheld_parts(&self, cp: &ConnectedParts, resolved: &Resolved, step: &crate::Step) -> Vec<String> {
++        if cp.everything_touches {
++            return Vec::new();
++        }
++        let structural_bcs: Vec<&BoundaryCondition> = step
++            .boundary_conditions
++            .iter()
++            .filter_map(|b| self.boundary_conditions.get(b))
++            .filter(|bc| !bc.is_thermal() && !bc.is_electromagnetic() && !bc.is_magnetostatic())
++            .collect();
++        let mut held: BTreeSet<usize> = BTreeSet::new();
++        let mut hold = |n: u32| {
++            if let Some(&p) = cp.node_part.get(&n) {
++                held.insert(p);
++            }
++        };
++        for bc in &structural_bcs {
++            for &n in resolved.target_nodes(bc.target()) {
++                hold(n);
++            }
++        }
++        for s in resolved.springs.iter().filter(|s| s.second.is_none() && !s.dashpot) {
++            hold(s.first);
++        }
++        for c in resolved.connectors.iter().filter(|c| c.second.is_none()) {
++            hold(c.first);
++        }
++        // Nothing structural holds anything: the rigid-body warning (or none, for a step of
++        // other physics) says it for the whole model.
++        if held.is_empty() {
++            return Vec::new();
++        }
++        let free: Vec<&ConnectedPart> = cp.parts.iter().enumerate().filter(|(i, _)| !held.contains(i)).map(|(_, p)| p).collect();
++        let mut out: Vec<String> = free
++            .iter()
++            .take(LISTED)
++            .map(|part| {
++                let noun = if part.elements == 1 { "element" } else { "elements" };
++                format!(
++                    "{} ({} {noun}) is not connected to any active boundary condition: no shared node, tie, coupling, contact, spring or connector links it to a held part, so it can move as a rigid body and the stiffness is singular (tie it, hold it, or merge coincident nodes)",
++                    part.label, part.elements
++                )
++            })
++            .collect();
++        if free.len() > LISTED {
++            out.push(format!("{} more parts are not connected to any active boundary condition", free.len() - LISTED));
+         }
+-        let grounded_roots: BTreeSet<usize> = grounded.into_iter().filter_map(|l| ids.get(&l).copied()).map(|i| find(&mut parent, i)).collect();
+-        (0..parent.len()).all(|i| grounded_roots.contains(&find(&mut parent, i)))
++        out
+     }
+ 
+     /// What [`check_line_axis`](crate::check_line_axis) finds wrong with a line element's axis and
+@@ -1764,6 +1924,92 @@ impl Model {
+     }
+ }
+ 
++/// One part of the mesh, as the parts check names it.
++struct ConnectedPart {
++    label: String,
++    elements: usize,
++}
++
++/// The structural mesh joined into parts ([`Model::connected_parts`]).
++#[derive(Default)]
++struct ConnectedParts {
++    parts: Vec<ConnectedPart>,
++    /// The part of every node the grouping saw.
++    node_part: BTreeMap<u32, usize>,
++    /// A general contact over every exterior face: no part is certainly free.
++    everything_touches: bool,
++}
++
++/// Disjoint sets of node labels with path halving (R. E. Tarjan, "Efficiency of a good but not
++/// linear set union algorithm", J. ACM 22(2):215–225, 1975).
++#[derive(Default)]
++struct UnionFind {
++    ids: BTreeMap<u32, usize>,
++    parent: Vec<usize>,
++}
++
++impl UnionFind {
++    fn id(&mut self, label: u32) -> usize {
++        *self.ids.entry(label).or_insert_with(|| {
++            let i = self.parent.len();
++            self.parent.push(i);
++            i
++        })
++    }
++
++    fn find(&mut self, mut x: usize) -> usize {
++        while let Some(&p) = self.parent.get(x) {
++            if p == x {
++                break;
++            }
++            let grand = self.parent.get(p).copied().unwrap_or(p);
++            if let Some(slot) = self.parent.get_mut(x) {
++                *slot = grand;
++            }
++            x = grand;
++        }
++        x
++    }
++
++    fn union_pair(&mut self, a: u32, b: u32) {
++        let ia = self.id(a);
++        let ib = self.id(b);
++        let ra = self.find(ia);
++        let rb = self.find(ib);
++        if ra != rb
++            && let Some(slot) = self.parent.get_mut(rb)
++        {
++            *slot = ra;
++        }
++    }
++
++    fn union_slice(&mut self, nodes: &[u32]) {
++        let Some(&first) = nodes.first() else { return };
++        let r0 = self.id(first);
++        let r0 = self.find(r0);
++        for &n in nodes.get(1..).unwrap_or_default() {
++            let ik = self.id(n);
++            let rk = self.find(ik);
++            if rk != r0
++                && let Some(slot) = self.parent.get_mut(rk)
++            {
++                *slot = r0;
++            }
++        }
++    }
++
++    fn union_groups(&mut self, a: &[u32], b: &[u32]) {
++        let Some(&anchor) = a.first() else { return };
++        if b.is_empty() {
++            return;
++        }
++        self.union_slice(a);
++        for &n in b {
++            self.union_pair(anchor, n);
++        }
++    }
++}
++
+ #[cfg(test)]
+ mod side_tests {
+     use super::*;
+@@ -1867,3 +2113,254 @@ mod side_tests {
+         assert!(w.len() == 1 && w[0].contains("elements 4 of"), "{w:?}");
+     }
+ }
++
++#[cfg(test)]
++mod disconnected_part_tests {
++    use super::*;
++    use crate::{
++        Connector, Contact, ContactSurfaces, Coupling, CouplingKind, Direction, Elastic, ElementFace, Formulation, GeometryRef, Material,
++        NonlinearStatic, OutputVariable, ReferencePoint, Section, SectionKind, Set, Spring, Step, Tie,
++    };
++
++    fn two_part_model(procedure: Procedure) -> Model {
++        let mut m = Model::default();
++        // Part A: unit hex8 element 1 (nodes 1..=8), held on x = 0 face.
++        let coords = |dx: f64, base: u32| {
++            let mut out = Vec::new();
++            for k in 0..2 {
++                for j in 0..2 {
++                    for i in 0..2 {
++                        let l = base + i + 2 * j + 4 * k;
++                        out.push((l, [dx + f64::from(i), f64::from(j), f64::from(k)]));
++                    }
++                }
++            }
++            out
++        };
++        for (l, xyz) in coords(0.0, 1).into_iter().chain(coords(2.0, 9)) {
++            m.set_node(l, xyz).unwrap();
++        }
++        m.set_element(1, ElementKind::Hex8, vec![1, 2, 4, 3, 5, 6, 8, 7]).unwrap();
++        m.set_element(2, ElementKind::Hex8, vec![9, 10, 12, 11, 13, 14, 16, 15]).unwrap();
++        m.add_set("part_a", Set { elements: vec![1], ..Set::default() }).unwrap();
++        m.add_set("part_b", Set { elements: vec![2], ..Set::default() }).unwrap();
++        m.add_set("all_elems", Set { elements: vec![1, 2], ..Set::default() }).unwrap();
++        m.add_set("fix_a", Set { nodes: vec![1, 3, 5, 7], ..Set::default() }).unwrap();
++        m.add_set("face_a", Set { faces: vec![ElementFace { element: 1, face: 4 }], ..Set::default() }).unwrap();
++        m.add_set("face_b", Set { faces: vec![ElementFace { element: 2, face: 6 }], ..Set::default() }).unwrap();
++        m.add_set("node_a", Set { nodes: vec![2], ..Set::default() }).unwrap();
++        m.add_set("node_b", Set { nodes: vec![9], ..Set::default() }).unwrap();
++        m.add_material(
++            "steel",
++            Material { elastic: Some(Elastic::Isotropic { young: 2.1e11, poisson: 0.3 }), density: Some(7850.0), ..Material::default() },
++        )
++        .unwrap();
++        m.add_section(
++            "solid",
++            Section {
++                set: "all_elems".into(),
++                material: "steel".into(),
++                kind: SectionKind::Solid {},
++                formulation: Formulation::default(),
++                reference_point: None,
++            },
++        )
++        .unwrap();
++        m.add_boundary_condition("hold", BoundaryCondition::Fixed { target: Target::Set("fix_a".into()) }).unwrap();
++        let mut step = Step::new("S1", procedure);
++        step.boundary_conditions.insert("hold".into());
++        step.output.insert(OutputVariable::Displacement);
++        m.add_step(step, None).unwrap();
++        m
++    }
++
++    fn disconnected_warnings(m: &Model) -> Vec<String> {
++        m.check()
++            .into_iter()
++            .filter(|d| d.severity == Severity::Warning && d.message.contains("not connected to any active boundary condition"))
++            .map(|d| d.message)
++            .collect()
++    }
++
++    #[test]
++    fn disconnected_part_warns_in_static_nonlinear_and_buckle_but_not_frequency() {
++        for proc in [Procedure::Static {}, Procedure::NonlinearStatic(NonlinearStatic::default()), Procedure::Buckle { modes: 1, shift: None }] {
++            let m = two_part_model(proc);
++            let w = disconnected_warnings(&m);
++            assert_eq!(w.len(), 1, "{w:?}");
++            assert!(
++                w[0].contains("set `part_b`") && w[0].contains("1 element") && w[0].contains("tie it, hold it, or merge coincident nodes"),
++                "{w:?}"
++            );
++        }
++        let freq = two_part_model(Procedure::Frequency { modes: 4, min_hz: None, max_hz: None });
++        assert!(disconnected_warnings(&freq).is_empty());
++    }
++
++    #[test]
++    fn tagged_body_name_and_all_link_kinds_count_as_connected() {
++        // Geometry body classification names the unheld body directly.
++        let mut tagged = two_part_model(Procedure::Static {});
++        let ta = tagged.geometry_tag(&GeometryRef::body("Bracket").unwrap()).unwrap();
++        let tb = tagged.geometry_tag(&GeometryRef::body("Pin").unwrap()).unwrap();
++        tagged.tag_element(1, ta).unwrap();
++        tagged.tag_element(2, tb).unwrap();
++        let w = disconnected_warnings(&tagged);
++        assert!(w.len() == 1 && w[0].contains("body `Pin` (1 element)"), "{w:?}");
++
++        // Tie connects part_b to part_a.
++        let mut tied = two_part_model(Procedure::Static {});
++        tied.add_tie("t", Tie::new("face_a", "face_b")).unwrap();
++        assert!(disconnected_warnings(&tied).is_empty());
++
++        // Couplings to a shared reference point connect part_b to part_a.
++        let mut coupled = two_part_model(Procedure::Static {});
++        coupled.add_reference_point("rp", ReferencePoint { xyz: [1.5, 0.5, 0.5], label: 100 }).unwrap();
++        coupled
++            .add_coupling(
++                "ca",
++                Coupling { reference_point: "rp".into(), set: "face_a".into(), kind: CouplingKind::Kinematic, dofs: crate::Dofs::all() },
++            )
++            .unwrap();
++        coupled
++            .add_coupling(
++                "cb",
++                Coupling { reference_point: "rp".into(), set: "face_b".into(), kind: CouplingKind::Kinematic, dofs: crate::Dofs::all() },
++            )
++            .unwrap();
++        assert!(disconnected_warnings(&coupled).is_empty());
++
++        // Contact pair connects part_b to part_a.
++        let mut contact = two_part_model(Procedure::NonlinearStatic(NonlinearStatic::default()));
++        contact.add_contact("c", Contact::new(ContactSurfaces::Pair { main: "face_a".into(), secondary: "face_b".into() })).unwrap();
++        assert!(disconnected_warnings(&contact).is_empty());
++
++        // Two-point spring connects part_b to part_a, whereas a dashpot does not.
++        let mut sprung = two_part_model(Procedure::Static {});
++        sprung
++            .add_spring(
++                "s",
++                Spring::Spring {
++                    first: Target::Set("node_a".into()),
++                    second: Some(Target::Set("node_b".into())),
++                    direction: Direction::Dof(1),
++                    stiffness: 1e4,
++                },
++            )
++            .unwrap();
++        assert!(disconnected_warnings(&sprung).is_empty());
++
++        let mut damped = two_part_model(Procedure::Static {});
++        damped
++            .add_spring(
++                "d",
++                Spring::Dashpot {
++                    first: Target::Set("node_a".into()),
++                    second: Some(Target::Set("node_b".into())),
++                    direction: Direction::Dof(1),
++                    coefficient: 10.0,
++                },
++            )
++            .unwrap();
++        assert_eq!(disconnected_warnings(&damped).len(), 1);
++
++        // Two-point connector (between coupled reference points) connects part_b to part_a.
++        let mut jointed = two_part_model(Procedure::Static {});
++        jointed.add_reference_point("rp_a", ReferencePoint { xyz: [1.0, 0.5, 0.5], label: 100 }).unwrap();
++        jointed.add_reference_point("rp_b", ReferencePoint { xyz: [2.0, 0.5, 0.5], label: 101 }).unwrap();
++        jointed
++            .add_coupling(
++                "ca",
++                Coupling { reference_point: "rp_a".into(), set: "face_a".into(), kind: CouplingKind::Kinematic, dofs: crate::Dofs::all() },
++            )
++            .unwrap();
++        jointed
++            .add_coupling(
++                "cb",
++                Coupling { reference_point: "rp_b".into(), set: "face_b".into(), kind: CouplingKind::Kinematic, dofs: crate::Dofs::all() },
++            )
++            .unwrap();
++        jointed.add_connector("j", Connector::rigid(Target::ReferencePoint("rp_a".into()), Some(Target::ReferencePoint("rp_b".into())))).unwrap();
++        assert!(disconnected_warnings(&jointed).is_empty());
++    }
++
++    /// A frictionless support holds its part, though it holds no global degree of freedom.
++    #[test]
++    fn a_directional_support_holds_its_part() {
++        let mut m = two_part_model(Procedure::Static {});
++        m.add_boundary_condition("slide", BoundaryCondition::Frictionless { target: Target::Set("face_b".into()) }).unwrap();
++        let mut step = m.step("S1").unwrap().clone();
++        step.boundary_conditions.insert("slide".into());
++        m.replace_step(step).unwrap();
++        assert!(disconnected_warnings(&m).is_empty(), "{:?}", m.check());
++    }
++
++    /// The cells of a fluid region are not a structural part.
++    #[test]
++    fn fluid_cells_are_not_a_part() {
++        let mut m = two_part_model(Procedure::Static {});
++        let air = m.geometry_tag(&GeometryRef::body("Air").unwrap()).unwrap();
++        m.tag_element(2, air).unwrap();
++        m.add_material("air", Material { density: Some(1.2), fluid: Some(crate::Fluid::Newtonian { viscosity: 1.8e-5 }), ..Material::default() })
++            .unwrap();
++        let region: crate::FluidRegion = serde_json::from_value(serde_json::json!({"material": "air", "bodies": ["Air"]})).unwrap();
++        m.add_fluid_region("Flow", region).unwrap();
++        assert!(disconnected_warnings(&m).is_empty(), "{:?}", m.check());
++    }
++
++    /// Nine loose parts give `LISTED` warnings and one that counts the rest.
++    #[test]
++    fn many_loose_parts_are_listed_up_to_a_cap() {
++        let mut m = two_part_model(Procedure::Static {});
++        for k in 0..8u32 {
++            let base = 100 + 8 * k;
++            let x = 10.0 + 2.0 * f64::from(k);
++            for (i, (dx, dy, dz)) in [
++                (0.0, 0.0, 0.0),
++                (1.0, 0.0, 0.0),
++                (0.0, 1.0, 0.0),
++                (1.0, 1.0, 0.0),
++                (0.0, 0.0, 1.0),
++                (1.0, 0.0, 1.0),
++                (0.0, 1.0, 1.0),
++                (1.0, 1.0, 1.0),
++            ]
++            .into_iter()
++            .enumerate()
++            {
++                m.set_node(base + i as u32, [x + dx, dy, dz]).unwrap();
++            }
++            m.set_element(10 + k, ElementKind::Hex8, vec![base, base + 1, base + 3, base + 2, base + 4, base + 5, base + 7, base + 6]).unwrap();
++        }
++        let mut all = m.set("all_elems").unwrap().clone();
++        all.elements.extend(10..18);
++        m.replace_set("all_elems", all).unwrap();
++        let w = disconnected_warnings(&m);
++        assert_eq!(w.len(), LISTED + 1, "{w:?}");
++        assert!(w.iter().take(LISTED).all(|t| t.contains("(1 element)")), "{w:?}");
++        assert_eq!(w.last().map(String::as_str), Some("4 more parts are not connected to any active boundary condition"), "{w:?}");
++    }
++
++    /// A spring to a node no element uses, which is held, holds the part.
++    #[test]
++    fn a_spring_to_a_held_free_node_holds_the_part() {
++        let mut m = two_part_model(Procedure::Static {});
++        m.set_node(500, [5.0, 0.0, 0.0]).unwrap();
++        m.add_set("anchor", Set { nodes: vec![500], ..Set::default() }).unwrap();
++        m.add_boundary_condition("pin", BoundaryCondition::Fixed { target: Target::Set("anchor".into()) }).unwrap();
++        let mut step = m.step("S1").unwrap().clone();
++        step.boundary_conditions.insert("pin".into());
++        m.replace_step(step).unwrap();
++        m.add_spring(
++            "s",
++            Spring::Spring {
++                first: Target::Set("node_b".into()),
++                second: Some(Target::Set("anchor".into())),
++                direction: Direction::Dof(1),
++                stiffness: 1e4,
++            },
++        )
++        .unwrap();
++        assert!(disconnected_warnings(&m).is_empty(), "{:?}", m.check());
++    }
++}
+diff --git a/crates/model/tests/definition.rs b/crates/model/tests/definition.rs
+index 9fc8ba63cd..94f1706a3b 100644
+--- a/crates/model/tests/definition.rs
++++ b/crates/model/tests/definition.rs
+@@ -1172,3 +1172,67 @@ fn a_current_density_needs_elements_and_a_magnetic_potential_drives_the_field()
+     assert!(text.iter().any(|t| t.contains("has no elements to carry the current")), "{text:?}");
+     assert!(text.iter().all(|t| !t.contains("field is zero")), "{text:?}");
+ }
++
++/// A pin meshed on its own beside the clamped bar: nothing connects it to the clamp, so the
++/// static step names it (the frequency step may have free parts); a tie or a grounded spring
++/// connects it, and a general contact over every face may.
++#[test]
++fn the_check_names_a_part_nothing_holds() {
++    let mut m = defined();
++    let pin = m.geometry_tag(&GeometryRef::body("Pin").unwrap()).unwrap();
++    for (i, xyz) in
++        [[5.0, 0.0, 0.0], [6.0, 0.0, 0.0], [6.0, 1.0, 0.0], [5.0, 1.0, 0.0], [5.0, 0.0, 1.0], [6.0, 0.0, 1.0], [6.0, 1.0, 1.0], [5.0, 1.0, 1.0]]
++            .into_iter()
++            .enumerate()
++    {
++        m.set_node(1001 + i as u32, xyz).unwrap();
++    }
++    m.set_element(1001, ElementKind::Hex8, (1001..=1008).collect()).unwrap();
++    m.tag_element(1001, pin).unwrap();
++    m.add_set("pin", Set { elements: vec![1001], ..Set::default() }).unwrap();
++    m.add_set("pin-face", Set { faces: vec![ElementFace { element: 1001, face: 6 }], ..Set::default() }).unwrap();
++    m.add_section(
++        "pin",
++        Section {
++            set: "pin".into(),
++            material: "Steel".into(),
++            kind: SectionKind::Solid {},
++            formulation: Formulation::default(),
++            reference_point: None,
++        },
++    )
++    .unwrap();
++    let floating = |m: &Model| -> Vec<Diagnostic> {
++        m.check().into_iter().filter(|d| d.message.contains("not connected to any active boundary condition")).collect()
++    };
++    let found = floating(&m);
++    assert_eq!(found.len(), 1, "{found:?}");
++    assert_eq!(found[0].severity, Severity::Warning);
++    assert_eq!(found[0].subject, "step `Bend`", "a frequency step may be free-free");
++    assert!(found[0].message.starts_with("body `Pin` (1 element) is not connected"), "{}", found[0].message);
++    assert!(m.check().iter().all(|d| d.severity == Severity::Warning), "{:?}", m.check());
++    assert!(m.resolve().is_ok(), "a warning, not an error");
++
++    // Tied to the bar's end it is held through the bar.
++    m.add_tie("pin-to-bar", Tie::new("end", "pin-face")).unwrap();
++    assert_eq!(floating(&m), vec![]);
++    assert!(m.resolve().is_ok(), "{:?}", m.check());
++    m.remove_tie("pin-to-bar").unwrap();
++    assert_eq!(floating(&m).len(), 1);
++
++    // A spring to the ground holds it; a spring to the bar connects it.
++    m.add_set("pin-corner", Set { nodes: vec![1001], ..Set::default() }).unwrap();
++    let spring =
++        |second: Option<Target>| Spring::Spring { first: Target::Set("pin-corner".into()), second, direction: Direction::Dof(1), stiffness: 1e3 };
++    m.add_spring("ground", spring(None)).unwrap();
++    assert_eq!(floating(&m), vec![]);
++    m.remove_spring("ground").unwrap();
++    m.add_spring("to-bar", spring(Some(Target::ReferencePoint("RP".into())))).unwrap();
++    assert_eq!(floating(&m), vec![], "the reference point is coupled to the bar's end");
++    m.remove_spring("to-bar").unwrap();
++    assert_eq!(floating(&m).len(), 1);
++
++    // A general contact over every exterior face may connect anything: nothing is certainly free.
++    m.add_contact("all", Contact::new(ContactSurfaces::General { surface: None })).unwrap();
++    assert_eq!(floating(&m), vec![]);
++}
+diff --git a/crates/ui-egui/src/menu.rs b/crates/ui-egui/src/menu.rs
+index 50a48cbd7c..cc2879d9b6 100644
+--- a/crates/ui-egui/src/menu.rs
++++ b/crates/ui-egui/src/menu.rs
+@@ -2185,7 +2185,7 @@ mod tests {
+                 open_form_of(&app),
+                 (
+                     "geometry.check".to_string(),
+-                    json!({"body": body, "short_edge": 0.3, "small_face": 0.1, "sliver": 0.3, "gap": 0.3, "parallel_angle": 10, "mark": true})
++                    json!({"body": body, "short_edge": 0.3, "small_face": 0.1, "sliver": 0.3, "gap": 0.3, "parallel_angle": 10, "interference": true, "mark": true})
+                 )
+             );
+             submit(&mut app);
+diff --git a/crates/ui-egui/src/reply.rs b/crates/ui-egui/src/reply.rs
+index 96500ebba0..1ec621f0a7 100644
+--- a/crates/ui-egui/src/reply.rs
++++ b/crates/ui-egui/src/reply.rs
+@@ -46,7 +46,7 @@ const MAX_LINE: usize = 120;
+ /// Table rows shown before "… n more".
+ const MAX_ROWS: usize = 200;
+ /// Table columns shown at most.
+-const MAX_COLUMNS: usize = 8;
++const MAX_COLUMNS: usize = 10;
+ /// Nesting shown at most; deeper values are compact text.
+ const MAX_DEPTH: usize = 4;
+ 
+diff --git a/docs/features.md b/docs/features.md
+index e84d03e097..db30221681 100644
+--- a/docs/features.md
++++ b/docs/features.md
+@@ -15,7 +15,7 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
+ | Import | Open Design — Open a SolidCraft design or CAD file (STEP, IGES, FreeCAD, Rhino) with named faces and placed bodies | ready | `geometry.open` |
+ | Import | Triangle Mesh — Read a triangle surface (3MF, STL, OBJ, PLY, glTF) | ready | `geometry.import.mesh` |
+ | Inspect | Bodies — List the open design's bodies, volumes and named faces, edges and vertices | ready | `geometry.bodies`, `geometry.centre`, `geometry.features` |
+-| Inspect | Check Geometry — Short edges, small and sliver faces and near faces against the element size, located | ready | `geometry.check` |
++| Inspect | Check Geometry — Short edges, small and sliver faces, near faces and overlapping bodies against the element size, located | ready | `geometry.check` |
+ | Inspect | Check Surface — Weld, closed, manifold, orientation and self-intersection checks; feature edges | ready | `mesh.surface.check` |
+ | Inspect | Tessellate — Tessellate a body into a face-tagged boundary surface | ready | `geometry.tessellate` |
+ | Reference | Datum Plane — A datum plane: principal plane and offset, three points or datum points, point and normal, normal to an axis | ready | `geometry.datum`, (`geometry.datum.edit`), (`geometry.datum.delete`), (`geometry.datum.suppress`) |

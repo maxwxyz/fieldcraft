@@ -1,0 +1,2252 @@
+diff --git a/crates/decks/src/abaqus.rs b/crates/decks/src/abaqus.rs
+index 3d10ca78a1..1a919f3485 100644
+--- a/crates/decks/src/abaqus.rs
++++ b/crates/decks/src/abaqus.rs
+@@ -596,6 +596,13 @@ fn check_expressible(model: &Model) -> Result<()> {
+             ));
+         }
+     }
++    for (name, load) in model.loads() {
++        if let Load::Centrifugal { angular_acceleration: Some(a), .. } = load
++            && *a != 0.0
++        {
++            bad.insert(format!("load `{name}`: angular acceleration on a centrifugal load (not written to Abaqus decks yet)"));
++        }
++    }
+     unsupported(FORMAT, bad)
+ }
+ 
+@@ -1200,7 +1207,7 @@ impl<'a> StepLoads<'a> {
+                     gravity.push(ElementLoad { elsets: everything.0.clone(), elements: &everything.1, vector: *acceleration })
+                 }
+                 Some(Load::BodyForce { set, vector }) => body.push(ElementLoad::on_set(r, set, *vector)),
+-                Some(Load::Centrifugal { angular_velocity, point, axis, set }) => {
++                Some(Load::Centrifugal { angular_velocity, point, axis, set, .. }) => {
+                     let w2 = angular_velocity * angular_velocity;
+                     match set {
+                         Some(set) => s.centrifugal.push((set, w2, *point, *axis)),
+diff --git a/crates/decks/src/abaqus/read/history.rs b/crates/decks/src/abaqus/read/history.rs
+index fc326d8b04..a4a4a73ea7 100644
+--- a/crates/decks/src/abaqus/read/history.rs
++++ b/crates/decks/src/abaqus/read/history.rs
+@@ -866,8 +866,9 @@ fn load_identity(load: &Load) -> Option<String> {
+         Load::Pressure { set, magnitude } => Some(format!("pressure:{set}:{:016x}", magnitude.to_bits())),
+         Load::Gravity { acceleration, set } => Some(format!("gravity:{set:?}:{}", bits(acceleration))),
+         Load::BodyForce { set, vector } => Some(format!("body_force:{set}:{}", bits(vector))),
+-        Load::Centrifugal { angular_velocity, point, axis, set } => {
+-            Some(format!("centrifugal:{set:?}:{:016x}:{}:{}", angular_velocity.to_bits(), bits(point), bits(axis)))
++        Load::Centrifugal { angular_velocity, angular_acceleration, point, axis, set } => {
++            let alpha = angular_acceleration.map_or(0, f64::to_bits);
++            Some(format!("centrifugal:{set:?}:{:016x}:{alpha:016x}:{}:{}", angular_velocity.to_bits(), bits(point), bits(axis)))
+         }
+         _ => None,
+     }
+@@ -885,7 +886,7 @@ fn is_zero_load(load: &Load) -> bool {
+             vector.iter().all(|value| *value == 0.0)
+         }
+         Load::Pressure { magnitude, .. } => *magnitude == 0.0,
+-        Load::Centrifugal { angular_velocity, .. } => *angular_velocity == 0.0,
++        Load::Centrifugal { angular_velocity, angular_acceleration, .. } => *angular_velocity == 0.0 && angular_acceleration.unwrap_or(0.0) == 0.0,
+         _ => false,
+     }
+ }
+@@ -1118,6 +1119,7 @@ fn materialize(
+                     let length = |value: f64| quantity(units, Quantity::Length, value, line);
+                     Load::Centrifugal {
+                         angular_velocity: quantity(units, Quantity::AngularVelocity, driven.value.sqrt(), line)?,
++                        angular_acceleration: None,
+                         point: [length(d0)?, length(d1)?, length(d2)?],
+                         axis: [d3, d4, d5],
+                         set: Some(set),
+@@ -1847,7 +1849,7 @@ mod tests {
+                     }
+                     continue;
+                 }
+-                Load::Centrifugal { angular_velocity, point, axis, set } => {
++                Load::Centrifugal { angular_velocity, point, axis, set, .. } => {
+                     for set in roundtrip_element_sets(model, set) {
+                         distributed.insert(format!(
+                             "centrifugal:{set}:{angular_velocity:.12e}:{}:{}",
+@@ -2012,7 +2014,13 @@ mod tests {
+         let gravity = Load::Gravity { acceleration: [0.0, 0.0, -9.81], set: Some("Solid".into()) };
+         let whole_gravity = Load::Gravity { acceleration: [1.0, -2.0, -9.81], set: None };
+         let body_force = Load::BodyForce { set: "Solid".into(), vector: [3.0, 0.0, -4.0] };
+-        let centrifugal = Load::Centrifugal { angular_velocity: 2.0, point: [0.0, 0.5, 0.0], axis: [0.0, 0.0, 1.0], set: Some("Solid".into()) };
++        let centrifugal = Load::Centrifugal {
++            angular_velocity: 2.0,
++            angular_acceleration: None,
++            point: [0.0, 0.5, 0.0],
++            axis: [0.0, 0.0, 1.0],
++            set: Some("Solid".into()),
++        };
+         let mut cleared_distributed = roundtrip_solid(&[("Press", pressure.clone()), ("Weight", gravity.clone())], Procedure::Static {});
+         roundtrip_step(&mut cleared_distributed, "S2", &["Clamp"], &[]);
+         let mut changed_distributed = roundtrip_solid(&[("Press", pressure.clone())], Procedure::Static {});
+@@ -3254,6 +3262,7 @@ mod tests {
+         assert!(loads.contains(&Load::BodyForce { set: "Solid".into(), vector: [2.0, 0.0, -3.0] }));
+         assert!(loads.contains(&Load::Centrifugal {
+             angular_velocity: 2.0,
++            angular_acceleration: None,
+             point: [0.0, 1.0, 0.0],
+             axis: [0.0, 0.0, 1.0],
+             set: Some("Solid".into())
+diff --git a/crates/decks/src/lsdyna/mod.rs b/crates/decks/src/lsdyna/mod.rs
+index 59a437f3f8..89a81d3825 100644
+--- a/crates/decks/src/lsdyna/mod.rs
++++ b/crates/decks/src/lsdyna/mod.rs
+@@ -399,8 +399,13 @@ fn plan<'a>(model: &'a Model, r: &Resolved) -> Result<Plan<'a>> {
+                 Load::Pressure { set, .. } => {
+                     segment_sets.insert(set.as_str());
+                 }
+-                Load::Centrifugal { .. } => {
+-                    refused.insert(format!("load `{l}`: a centrifugal load (not written to LS-DYNA decks yet)"));
++                Load::Centrifugal { angular_acceleration, .. } => {
++                    let detail = if angular_acceleration.is_some_and(|a| a != 0.0) {
++                        "a centrifugal load with angular acceleration"
++                    } else {
++                        "a centrifugal load"
++                    };
++                    refused.insert(format!("load `{l}`: {detail} (not written to LS-DYNA decks yet)"));
+                 }
+                 Load::Gravity { set, .. } => {
+                     gravity_sets.insert(set.as_deref());
+diff --git a/crates/decks/src/nastran/mod.rs b/crates/decks/src/nastran/mod.rs
+index 21c0479f57..ebd607c1f9 100644
+--- a/crates/decks/src/nastran/mod.rs
++++ b/crates/decks/src/nastran/mod.rs
+@@ -901,11 +901,17 @@ impl<'m> Deck<'m> {
+                         self.problems.insert(format!("load `{name}`: gravity on part of the model (set `{s}`); Nastran's gravity acts on all of it"));
+                     }
+                     Load::Gravity { .. } => gravity += 1,
+-                    Load::Centrifugal { set: Some(s), .. } if r.sets.get(s).map(|s| s.elements.len()) != Some(model.elements().len()) => {
+-                        self.problems
+-                            .insert(format!("load `{name}`: a rotation of part of the model (set `{s}`); Nastran's RFORCE acts on all of it"));
+-                    }
+-                    Load::Centrifugal { point, axis, .. } => {
++                    Load::Centrifugal { angular_acceleration, point, axis, set, .. } => {
++                        if angular_acceleration.is_some_and(|a| a != 0.0) {
++                            self.problems
++                                .insert(format!("load `{name}`: angular acceleration on a centrifugal load (not written to Nastran decks yet)"));
++                        }
++                        if let Some(s) = set
++                            && r.sets.get(s).map(|s| s.elements.len()) != Some(model.elements().len())
++                        {
++                            self.problems
++                                .insert(format!("load `{name}`: a rotation of part of the model (set `{s}`); Nastran's RFORCE acts on all of it"));
++                        }
+                         let c = [
+                             point[1] * axis[2] - point[2] * axis[1],
+                             point[2] * axis[0] - point[0] * axis[2],
+diff --git a/crates/decks/tests/planar.rs b/crates/decks/tests/planar.rs
+index 33818bb452..53ed24b016 100644
+--- a/crates/decks/tests/planar.rs
++++ b/crates/decks/tests/planar.rs
+@@ -43,7 +43,7 @@ fn plate(kind: SectionKind, element: ElementKind, formulation: Formulation) -> M
+     m.add_boundary_condition("hold", BoundaryCondition::Fixed { target: Target::Set("left".into()) }).unwrap();
+     m.add_load("press", Load::Pressure { set: "right".into(), magnitude: 5.0 }).unwrap();
+     let axis = if matches!(kind, SectionKind::Axisymmetric { .. }) { [0.0, 1.0, 0.0] } else { [0.0, 0.0, 1.0] };
+-    m.add_load("spin", Load::Centrifugal { angular_velocity: 100.0, point: [0.0; 3], axis, set: None }).unwrap();
++    m.add_load("spin", Load::Centrifugal { angular_velocity: 100.0, angular_acceleration: None, point: [0.0; 3], axis, set: None }).unwrap();
+     let mut s = Step::new("Load", Procedure::Static {});
+     s.boundary_conditions.insert("hold".into());
+     s.loads.extend(["press".to_string(), "spin".to_string()]);
+@@ -114,6 +114,14 @@ fn abaqus_writes_plane_and_axisymmetric_elements() {
+     m.set_element(9, ElementKind::Tri6, vec![10, 12, 14, 11, 13, 15]).unwrap();
+     m.replace_set("all", Set { elements: vec![1, 2, 9], ..Set::default() }).unwrap();
+     assert!(abaqus::write(&m).is_err());
++    let mut euler = plate(SectionKind::PlaneStress { thickness: 1.0 }, ElementKind::Quad4, full);
++    euler
++        .replace_load(
++            "spin",
++            Load::Centrifugal { angular_velocity: 0.0, angular_acceleration: Some(10.0), point: [0.0; 3], axis: [0.0, 0.0, 1.0], set: None },
++        )
++        .unwrap();
++    assert!(unsupported(abaqus::write(&euler)).contains("angular acceleration"));
+ }
+ 
+ #[test]
+@@ -136,8 +144,18 @@ fn nastran_writes_plane_stress_membranes_and_refuses_the_rest() {
+         assert!(why.contains("differ between dialects"), "{why}");
+     }
+     let mut m = plate(SectionKind::PlaneStress { thickness: 2.0 }, ElementKind::Quad4, Formulation::default());
+-    m.replace_load("spin", Load::Centrifugal { angular_velocity: 1.0, point: [5.0, 0.0, 0.0], axis: [0.0, 0.0, 1.0], set: None }).unwrap();
++    m.replace_load(
++        "spin",
++        Load::Centrifugal { angular_velocity: 1.0, angular_acceleration: None, point: [5.0, 0.0, 0.0], axis: [0.0, 0.0, 1.0], set: None },
++    )
++    .unwrap();
+     assert!(unsupported(nastran::write(&m)).contains("misses the origin"));
++    m.replace_load(
++        "spin",
++        Load::Centrifugal { angular_velocity: 0.0, angular_acceleration: Some(5.0), point: [0.0; 3], axis: [0.0, 0.0, 1.0], set: None },
++    )
++    .unwrap();
++    assert!(unsupported(nastran::write(&m)).contains("angular acceleration"));
+ }
+ 
+ #[test]
+@@ -160,6 +178,14 @@ fn lsdyna_writes_one_point_plane_forms_and_refuses_the_rest() {
+     assert!(why(&plate(SectionKind::Axisymmetric { twist: false }, ElementKind::Tri3, red)).contains("centrifugal"));
+     assert!(why(&plate(SectionKind::PlaneStrain { thickness: 2.0 }, ElementKind::Tri3, red)).contains("per unit thickness"));
+     assert!(why(&plate(SectionKind::PlaneStrain { thickness: 1.0 }, ElementKind::Tri3, red)).contains("centrifugal"));
++    let mut euler = plate(SectionKind::PlaneStress { thickness: 2.0 }, ElementKind::Quad4, red);
++    euler
++        .replace_load(
++            "spin",
++            Load::Centrifugal { angular_velocity: 0.0, angular_acceleration: Some(10.0), point: [0.0; 3], axis: [0.0, 0.0, 1.0], set: None },
++        )
++        .unwrap();
++    assert!(why(&euler).contains("angular acceleration"));
+ }
+ 
+ /// Plane strain quad4 in LS-DYNA is form 13 with NIP 4 and no *HOURGLASS; reduced, hybrid and incompatible-mode plane elements are refused by name.
+diff --git a/crates/engine/src/cmd/define.rs b/crates/engine/src/cmd/define.rs
+index b4a3dd25fd..394c5d5a6a 100644
+--- a/crates/engine/src/cmd/define.rs
++++ b/crates/engine/src/cmd/define.rs
+@@ -617,7 +617,7 @@ attached_definition_commands!(
+     Load,
+     "load",
+     "Load",
+-    r#"{"name": "push", "type": "force|moment", "target": {"set": "…"} | {"reference_point": "…"}, "vector": [x, y, z], "distribution": "total" (default: the vector is the total, split by area over the set's faces, or equally over its nodes) | "per_node" (at every node: depends on the mesh)} | {"name", "type": "traction", "set", "vector" (per area, on the set's faces)} | {"name", "type": "pressure", "set", "magnitude" (positive pushes in)} | {"name", "type": "gravity", "acceleration": [x, y, z], "set" (optional, default the whole model)} | {"name", "type": "body_force", "set", "vector" (per volume)} | {"name", "type": "pipe_pressure", "set" (beam elements whose profile is a pipe with a bore), "internal", "external" (the pressures inside and around the pipes, default 0, not both zero; they stress the wall and act on the pipes' closed ends)} | {"name", "type": "hydrostatic_pressure", "set" (element faces), "density" (the liquid's), "level" (the free surface's height along the up direction), "gravity" (optional, default the model's gravity load's magnitude), "up": [x, y, z] (optional, default opposite to the model's gravity load): pressure ρ g max(0, level − x·normalized(up)) pushing into the faces} | {"name", "type": "bearing_load", "set" (cylindrical element faces), "origin": [x, y, z] (on the axis), "axis": [x, y, z], "force": [x, y, z] (normal to the axis): radial compressive pressure cos φ (a + b sin φ) on the half of the faces the force points to (p₀ cos φ when symmetric), balancing the force with zero transverse resultant and refused if tension is needed} | {"name", "type": "remote_load", "set" (faces, edges or nodes), "point": [x, y, z], "force": [x, y, z], "moment": [x, y, z] (default 0, not both zero): nodal forces whose total force and moment about the point are these} | {"name", "type": "centrifugal", "angular_velocity" (rad per time unit), "point": [x, y, z] (on the axis), "axis": [x, y, z], "set" (optional)} | {"name", "type": "surface_flux", "set", "flux" (heat per area into the set's faces)} | {"name", "type": "convection", "set", "film" (film coefficient h), "sink" (surrounding temperature): heat flux h (sink − T) into the set's faces} | {"name", "type": "radiation", "set", "emissivity" (0 < ε ≤ 1), "ambient" (the surroundings' temperature): heat flux ε σ (T⁴ − ambient⁴) out of the set's faces, to the surroundings only (no view factors between faces)} | {"name", "type": "heat_source", "set", "power" (heat per volume in the set's elements)} | {"name", "type": "temperature", "target": {"set": "…"} | {"reference_point": "…"}, "value" (a temperature that strains the material in stress steps)} | {"name", "type": "temperature_field", "target": {"set": "…"}, "expression": "sqrt(x^2 + y^2) + z" (the temperature at each node from its coordinates: + - * / ^, parentheses, pi, sqrt, abs, exp, ln, log10, sin, cos, tan, asin, acos, atan, atan2, min, max, pow; radians), "length_unit": "mm", "temperature_unit": "°C" (the units the expression is written in; left out, the input units') (a temperature that varies over the part and strains it in stress steps)} | {"name", "type": "dipole", "point": [x, y, z], "moment": [x, y, z] (current moment I·l in A·m)} | {"name", "type": "plane_wave", "direction": [x, y, z], "field": [x, y, z] (E₀ in V/m at the origin, normal to the direction; the step solves for the scattered field)} — electromagnetic sources drive driven steps; heat loads act in heat transfer and coupled steps; 2D models: in-plane vectors, surface loads on element edges; "amplitude": "ramp" (optional, forces, moments, tractions, pressures, gravity, body forces, surface fluxes and heat sources: the load times the amplitude's factor at each time of an explicit dynamic or transient heat step; refused in steps without a time); active in the steps that list it (model.step.activate)"#,
++    r#"{"name": "push", "type": "force|moment", "target": {"set": "…"} | {"reference_point": "…"}, "vector": [x, y, z], "distribution": "total" (default: the vector is the total, split by area over the set's faces, or equally over its nodes) | "per_node" (at every node: depends on the mesh)} | {"name", "type": "traction", "set", "vector" (per area, on the set's faces)} | {"name", "type": "pressure", "set", "magnitude" (positive pushes in)} | {"name", "type": "gravity", "acceleration": [x, y, z], "set" (optional, default the whole model)} | {"name", "type": "body_force", "set", "vector" (per volume)} | {"name", "type": "pipe_pressure", "set" (beam elements whose profile is a pipe with a bore), "internal", "external" (the pressures inside and around the pipes, default 0, not both zero; they stress the wall and act on the pipes' closed ends)} | {"name", "type": "hydrostatic_pressure", "set" (element faces), "density" (the liquid's), "level" (the free surface's height along the up direction), "gravity" (optional, default the model's gravity load's magnitude), "up": [x, y, z] (optional, default opposite to the model's gravity load): pressure ρ g max(0, level − x·normalized(up)) pushing into the faces} | {"name", "type": "bearing_load", "set" (cylindrical element faces), "origin": [x, y, z] (on the axis), "axis": [x, y, z], "force": [x, y, z] (normal to the axis): radial compressive pressure cos φ (a + b sin φ) on the half of the faces the force points to (p₀ cos φ when symmetric), balancing the force with zero transverse resultant and refused if tension is needed} | {"name", "type": "remote_load", "set" (faces, edges or nodes), "point": [x, y, z], "force": [x, y, z], "moment": [x, y, z] (default 0, not both zero): nodal forces whose total force and moment about the point are these} | {"name", "type": "centrifugal", "angular_velocity" (rad per time unit, 0 if angular_acceleration is given), "angular_acceleration" (optional, rad/s² about the same right-handed axis), "point": [x, y, z] (on the axis), "axis": [x, y, z], "set" (optional)} | {"name", "type": "surface_flux", "set", "flux" (heat per area into the set's faces)} | {"name", "type": "convection", "set", "film" (film coefficient h), "sink" (surrounding temperature): heat flux h (sink − T) into the set's faces} | {"name", "type": "radiation", "set", "emissivity" (0 < ε ≤ 1), "ambient" (the surroundings' temperature): heat flux ε σ (T⁴ − ambient⁴) out of the set's faces, to the surroundings only (no view factors between faces)} | {"name", "type": "heat_source", "set", "power" (heat per volume in the set's elements)} | {"name", "type": "temperature", "target": {"set": "…"} | {"reference_point": "…"}, "value" (a temperature that strains the material in stress steps)} | {"name", "type": "temperature_field", "target": {"set": "…"}, "expression": "sqrt(x^2 + y^2) + z" (the temperature at each node from its coordinates: + - * / ^, parentheses, pi, sqrt, abs, exp, ln, log10, sin, cos, tan, asin, acos, atan, atan2, min, max, pow; radians), "length_unit": "mm", "temperature_unit": "°C" (the units the expression is written in; left out, the input units') (a temperature that varies over the part and strains it in stress steps)} | {"name", "type": "dipole", "point": [x, y, z], "moment": [x, y, z] (current moment I·l in A·m)} | {"name", "type": "plane_wave", "direction": [x, y, z], "field": [x, y, z] (E₀ in V/m at the origin, normal to the direction; the step solves for the scattered field)} — electromagnetic sources drive driven steps; heat loads act in heat transfer and coupled steps; 2D models: in-plane vectors, surface loads on element edges; "amplitude": "ramp" (optional, forces, moments, tractions, pressures, gravity, body forces, surface fluxes and heat sources: the load times the amplitude's factor at each time of an explicit dynamic or transient heat step; refused in steps without a time); active in the steps that list it (model.step.activate)"#,
+     super::forms::LOAD,
+     super::forms::LOAD_DELETE,
+     add_load,
+diff --git a/crates/engine/src/cmd/forms.rs b/crates/engine/src/cmd/forms.rs
+index 489ac5b0a2..aebfa0cabf 100644
+--- a/crates/engine/src/cmd/forms.rs
++++ b/crates/engine/src/cmd/forms.rs
+@@ -1044,8 +1044,11 @@ pub const LOAD: &[Field] = &[
+                 "Centrifugal",
+                 &[
+                     num("angular_velocity", "Angular velocity", D::AngularVelocity)
+-                        .help("Spin speed in radians per time unit. 3000 rpm ≈ 314 rad/s.")
+-                        .req(),
++                        .help("Spin speed in radians per time unit (0 when angular acceleration is given). 3000 rpm ≈ 314 rad/s.")
++                        .req()
++                        .def("0"),
++                    num("angular_acceleration", "Angular acceleration", D::AngularAcceleration)
++                        .help("Angular acceleration about the same axis (right-hand rule)."),
+                     xyz("point", "Point on axis", D::Length).help("A point on the axis of rotation.").req().def("[0, 0, 0]"),
+                     xyz("axis", "Axis", D::None).help("Direction of the axis of rotation.").req().def("[0, 0, 1]"),
+                     reference("set", "Region", C::Set).help("Where the centrifugal load acts; the whole model when empty.").hint("the whole model"),
+@@ -2127,6 +2130,7 @@ const UNIT_OVERRIDES: &[Field] = &[
+         .help("Shows and takes frequency values in this unit. auto shows each value with the prefix that suits it (Hz to THz) and takes Hz.")
+         .hint("Hz in SI, or auto"),
+     text("angular_velocity", "Angular velocity").help("Shows and takes angular velocity values in this unit.").hint("rad/s in SI"),
++    text("angular_acceleration", "Angular acceleration").help("Shows and takes angular acceleration values in this unit.").hint("rad/s² in SI"),
+     text("strain_rate", "Strain rate").help("Shows and takes strain rate values in this unit.").hint("1/s in SI"),
+     text("eigenvalue", "Eigenvalue").help("Shows and takes eigenvalue values in this unit.").hint("1/s² in SI"),
+     text("velocity", "Velocity").help("Shows and takes velocity values in this unit.").hint("m/s in SI"),
+diff --git a/crates/engine/src/lib.rs b/crates/engine/src/lib.rs
+index b65d6a2523..3fc60267ec 100644
+--- a/crates/engine/src/lib.rs
++++ b/crates/engine/src/lib.rs
+@@ -1356,6 +1356,8 @@ mod tests {
+             json!({"name": "A", "set": "all", "material": "Steel", "kind": {"type": "axisymmetric", "axis": "x"}}),
+             json!({"name": "A", "set": "all", "material": "Steel", "kind": {"type": "axisymmetric", "twist": "yes"}}),
+             json!({"name": "A", "type": "centrifugal", "angular_velocity": 1e300, "point": [0, 0, 0], "axis": [0, 1, 0]}),
++            json!({"name": "A", "type": "centrifugal", "angular_velocity": 0, "point": [0, 0, 0], "axis": [0, 0, 1]}),
++            json!({"name": "A", "type": "centrifugal", "angular_velocity": 0, "angular_acceleration": 0, "point": [0, 0, 0], "axis": [0, 0, 1]}),
+             json!({"name": "A", "type": "centrifugal", "angular_velocity": 1, "point": [0, 0, 0], "axis": [0, 0, 0]}),
+             json!({"name": "A", "edges": [{"element": u32::MAX, "edge": 0}]}),
+             json!({"name": "A", "reference_point": "RP", "set": "end", "kind": "rigid", "dofs": [0, 7]}),
+diff --git a/crates/engine/src/schema.rs b/crates/engine/src/schema.rs
+index e32374ae6c..cd22a0ce57 100644
+--- a/crates/engine/src/schema.rs
++++ b/crates/engine/src/schema.rs
+@@ -456,6 +456,7 @@ pub enum Dim {
+     InverseVelocity,
+     Acceleration,
+     AngularVelocity,
++    AngularAcceleration,
+     StrainRate,
+     Stiffness,
+     Damping,
+@@ -538,6 +539,7 @@ impl Dim {
+             Dim::InverseVelocity => Q::InverseVelocity,
+             Dim::Acceleration => Q::Acceleration,
+             Dim::AngularVelocity => Q::AngularVelocity,
++            Dim::AngularAcceleration => Q::AngularAcceleration,
+             Dim::StrainRate => Q::StrainRate,
+             Dim::Stiffness => Q::Stiffness,
+             Dim::Damping => Q::Damping,
+diff --git a/crates/explicit/src/system.rs b/crates/explicit/src/system.rs
+index 835cfc7bd8..a5b38ec5de 100644
+--- a/crates/explicit/src/system.rs
++++ b/crates/explicit/src/system.rs
+@@ -1762,7 +1762,10 @@ impl System {
+                         }
+                     });
+                 }
+-                Load::Centrifugal { angular_velocity, point, axis, set } => {
++                Load::Centrifugal { angular_velocity, angular_acceleration, point, axis, set } => {
++                    if angular_acceleration.is_some_and(|a| a != 0.0) {
++                        return Err(Error::NotSupported(format!("angular acceleration on a centrifugal load (load `{name}`)")));
++                    }
+                     let chosen: Option<&[u32]> = set.as_ref().map(|s| resolved.sets.get(s).map(|r| r.elements.as_slice()).unwrap_or_default());
+                     let xyz = &self.xyz;
+                     self.each_element(chosen, |nodes, weights, rho| {
+diff --git a/crates/explicit/tests/axisymmetric.rs b/crates/explicit/tests/axisymmetric.rs
+index 7e1a19b1fc..9a28a62fea 100644
+--- a/crates/explicit/tests/axisymmetric.rs
++++ b/crates/explicit/tests/axisymmetric.rs
+@@ -388,7 +388,11 @@ fn solid_cylinder_on_axis_r0_centrifugal_thermal_and_energy_conservation() {
+         m.add_boundary_condition("fix_z1", BoundaryCondition::Symmetry { target: Target::Set("top".into()), plane: Symmetry::Y }).unwrap();
+         // Load::Centrifugal takes no amplitude in FieldCraft; run 50 wave transits (c = 1000) under
+         // constant spin and compare time-averaged steady-state stresses against Timoshenko & Goodier.
+-        m.add_load("spin", Load::Centrifugal { angular_velocity: omega, point: [0.0; 3], axis: [0.0, 1.0, 0.0], set: None }).unwrap();
++        m.add_load(
++            "spin",
++            Load::Centrifugal { angular_velocity: omega, angular_acceleration: None, point: [0.0; 3], axis: [0.0, 1.0, 0.0], set: None },
++        )
++        .unwrap();
+ 
+         let mut step = ExplicitDynamic::new(0.05);
+         step.dt_scale = 0.8;
+diff --git a/crates/explicit/tests/plane_continuum.rs b/crates/explicit/tests/plane_continuum.rs
+index 15bf8727df..66f3df0a55 100644
+--- a/crates/explicit/tests/plane_continuum.rs
++++ b/crates/explicit/tests/plane_continuum.rs
+@@ -794,7 +794,7 @@ fn loads_bcs_thickness_mass_scaling_and_mixed() {
+     for (lname, load) in [
+         ("grav", Load::Gravity { acceleration: [0.0, -9.81, 0.0], set: None }),
+         ("body", Load::BodyForce { set: "all".into(), vector: [1.0, 0.0, 0.0] }),
+-        ("spin", Load::Centrifugal { angular_velocity: 2.0, point: [0.0, 0.0, 0.0], axis: [0.0, 0.0, 1.0], set: None }),
++        ("spin", Load::Centrifugal { angular_velocity: 2.0, angular_acceleration: None, point: [0.0, 0.0, 0.0], axis: [0.0, 0.0, 1.0], set: None }),
+     ] {
+         m.add_load(lname, load).unwrap();
+         m.set_load_active("Dynamic", lname, true).unwrap();
+@@ -1090,6 +1090,25 @@ fn explicit_refusals_for_unsupported_2d_features() {
+     .unwrap();
+     m_q8.add_step(Step::new("Dynamic", Procedure::ExplicitDynamic(ExplicitDynamic::new(0.01))), None).unwrap();
+     expect_not_supported("quad8_2d", &m_q8, "quad8 elements");
++
++    let mut m_spin = build_rect(1, 1, 1.0, 1.0, ElementKind::Quad4);
++    m_spin
++        .add_material(
++            "Mat",
++            Material { elastic: Some(Elastic::Isotropic { young: YOUNG, poisson: POISSON }), density: Some(DENSITY), ..Material::default() },
++        )
++        .unwrap();
++    m_spin.add_section("sec", make_section(true, 0.1, ElementKind::Quad4, "all", "Mat")).unwrap();
++    m_spin
++        .add_load(
++            "spin",
++            Load::Centrifugal { angular_velocity: 0.0, angular_acceleration: Some(5.0), point: [0.0; 3], axis: [0.0, 0.0, 1.0], set: None },
++        )
++        .unwrap();
++    let mut s = Step::new("Dynamic", Procedure::ExplicitDynamic(ExplicitDynamic::new(0.01)));
++    s.loads.insert("spin".into());
++    m_spin.add_step(s, None).unwrap();
++    expect_not_supported("angular_acceleration", &m_spin, "angular acceleration");
+ }
+ 
+ #[test]
+diff --git a/crates/explicit/tests/shells.rs b/crates/explicit/tests/shells.rs
+index 131a432973..effaa91641 100644
+--- a/crates/explicit/tests/shells.rs
++++ b/crates/explicit/tests/shells.rs
+@@ -1241,7 +1241,12 @@ fn body_loads_on_an_offset_shell_have_a_moment_about_its_nodes() {
+ 
+     // A spin of 2 about the X axis: the mid-surface is e off the axis plane, so the Z resultant is rho t A w^2 e = -0.01,
+     // and the moment about X is -e times the Y resultant 0.2.
+-    let spin = |offset: f64| loaded(offset, Load::Centrifugal { angular_velocity: 2.0, point: [0.0, 0.0, 0.0], axis: [1.0, 0.0, 0.0], set: None });
++    let spin = |offset: f64| {
++        loaded(
++            offset,
++            Load::Centrifugal { angular_velocity: 2.0, angular_acceleration: None, point: [0.0, 0.0, 0.0], axis: [1.0, 0.0, 0.0], set: None },
++        )
++    };
+     let (force, moment) = spin(0.25);
+     assert!(close(force[1], 0.2) && close(force[2], 0.1 * 4.0 * e) && close(moment[0], -e * 0.2), "{force:?} {moment:?}");
+     let (force, moment) = spin(0.0);
+diff --git a/crates/fem/src/axishell.rs b/crates/fem/src/axishell.rs
+index 5476596fcd..d94a1df38d 100644
+--- a/crates/fem/src/axishell.rs
++++ b/crates/fem/src/axishell.rs
+@@ -37,7 +37,7 @@ use std::f64::consts::PI;
+ 
+ use crate::dense::Matrix;
+ use crate::element::lump;
+-use crate::frame::{Axes, tensor_to_global, translation};
++use crate::frame::{Axes, tensor_to_global};
+ use crate::quadrature::gauss_legendre;
+ use crate::shell::{ShellSection, ShellStress};
+ use crate::{Error, Result};
+@@ -57,6 +57,7 @@ const POINTS: usize = 2;
+ pub struct AxiShell {
+     /// Radii and axial positions of the two nodes.
+     r: [f64; 2],
++    z: [f64; 2],
+     length: f64,
+     /// dr/ds, dz/ds.
+     c: f64,
+@@ -71,6 +72,8 @@ struct Point {
+     bending: [[f64; 6]; 2],
+     shear: [f64; 6],
+     n: [f64; 2],
++    r: f64,
++    z: f64,
+     /// 2π r ds/dξ.
+     da: f64,
+ }
+@@ -94,7 +97,7 @@ impl AxiShell {
+         if !(length > 0.0) {
+             return Err(Error::Degenerate("an axisymmetric shell element has no length".into()));
+         }
+-        Ok(AxiShell { r: [a[0], b[0]], length, c: dr / length, s: dz / length, section })
++        Ok(AxiShell { r: [a[0], b[0]], z: [a[1], b[1]], length, c: dr / length, s: dz / length, section })
+     }
+ 
+     /// The element's meridian tangent, hoop direction and normal (global components).
+@@ -112,6 +115,7 @@ impl AxiShell {
+     fn point(&self, xi: f64) -> Result<Point> {
+         let n = [(1.0 - xi) / 2.0, (1.0 + xi) / 2.0];
+         let r = n[0] * self.r[0] + n[1] * self.r[1];
++        let z = n[0] * self.z[0] + n[1] * self.z[1];
+         if !(r > 0.0) {
+             return Err(Error::Degenerate("an axisymmetric shell element reaches the axis at an integration point".into()));
+         }
+@@ -129,7 +133,7 @@ impl AxiShell {
+             shear[k + 1] = -c * d[i];
+             shear[k + 2] = n[i];
+         }
+-        Ok(Point { membrane, bending, shear, n, da: 2.0 * PI * r * self.length / 2.0 })
++        Ok(Point { membrane, bending, shear, n, r, z, da: 2.0 * PI * r * self.length / 2.0 })
+     }
+ 
+     /// The plane stress modulus E/(1 − ν²), Poisson's ratio and the shear rigidity k G t.
+@@ -211,13 +215,43 @@ impl AxiShell {
+         Ok(out)
+     }
+ 
++    /// Consistent nodal forces (totals over the circumference) of a spatially varying force per
++    /// volume `b(x)` in the XY plane, over the 12 unknowns, integrated across the thickness
++    /// `[-t/2, t/2]`.
++    pub fn body_force_field(&self, b: impl Fn([f64; 3]) -> [f64; 3]) -> Result<Vec<f64>> {
++        let t = self.section.thickness;
++        let g = 1.0 / 3.0f64.sqrt();
++        let zetas = [-0.5 * t * g, 0.5 * t * g];
++        let wz = 0.5 * t;
++        let mut f = vec![0.0; 2 * NODE_DOFS];
++        for &(xi, w) in gauss_legendre(POINTS) {
++            let p = self.point(xi)?;
++            for zeta in zetas {
++                let bv = b([p.r + zeta * self.s, p.z - zeta * self.c, 0.0]);
++                if bv[2] != 0.0 {
++                    return Err(Error::NotSupported("hoop (Z) body forces on axisymmetric shells".into()));
++                }
++                let bt = self.c * bv[0] + self.s * bv[1];
++                for i in 0..2 {
++                    let factor = wz * w * p.da * p.n[i];
++                    for c in 0..2 {
++                        if let Some(x) = f.get_mut(NODE_DOFS * i + c) {
++                            *x += factor * bv[c];
++                        }
++                    }
++                    if let Some(x) = f.get_mut(NODE_DOFS * i + 5) {
++                        *x += factor * zeta * bt;
++                    }
++                }
++            }
++        }
++        Ok(f)
++    }
++
+     /// Consistent nodal forces (totals over the circumference) of a uniform force per volume b
+-    /// in the XY plane, over the 12 unknowns: the consistent mass of unit density times b.
++    /// in the XY plane, over the 12 unknowns.
+     pub fn body_force(&self, b: [f64; 3]) -> Result<Vec<f64>> {
+-        if b[2] != 0.0 {
+-            return Err(Error::NotSupported("hoop (Z) body forces on axisymmetric shells".into()));
+-        }
+-        Ok(self.mass(1.0)?.mul_vec(&translation(b, 2)))
++        self.body_force_field(|_| b)
+     }
+ 
+     /// Section forces (N_s, N_θ, 0, M_s, M_θ, 0, Q, 0 per unit length, in the element's axes:
+@@ -367,6 +401,16 @@ mod tests {
+         let f = e.body_force([0.0, -3.0, 0.0]).unwrap();
+         assert!((f[1] + f[7] + 3.0 * 0.05 * e.area()).abs() < 1e-12 * total);
+         assert!(e.body_force([0.0, 0.0, 1.0]).is_err());
++        // Radial body force b_r = r on cylinder r ∈ [0.5, 1.3]: ∫ r · 2π t r ds.
++        let flat = element([0.5, 0.0], [1.3, 0.0], 0.05);
++        let fr = flat.body_force_field(|x| [x[0], 0.0, 0.0]).unwrap();
++        let want = 0.05 * 2.0 * PI * (1.3f64.powi(3) - 0.5f64.powi(3)) / 3.0;
++        assert!(((fr[0] + fr[6]) - want).abs() < 1e-12 * want);
++        // Conical frustum under radial b_r = r develops through-thickness rotary couple (t³/12) c s A on θ.
++        let cone = element([1.0, 0.0], [2.0, 1.0], 0.2);
++        let fc = cone.body_force_field(|x| [x[0], 0.0, 0.0]).unwrap();
++        let want_mz = cone.area() * (0.2f64.powi(3) / 12.0) * 0.5;
++        assert!(((fc[5] + fc[11]) - want_mz).abs() < 1e-12 * want_mz);
+     }
+ 
+     #[test]
+diff --git a/crates/fem/src/beam.rs b/crates/fem/src/beam.rs
+index 6eec5fcb39..b4e7c81dc7 100644
+--- a/crates/fem/src/beam.rs
++++ b/crates/fem/src/beam.rs
+@@ -49,9 +49,7 @@ use fieldcraft_model::{BeamProfile, BeamProperties, BeamTheory, Elastic};
+ 
+ use crate::dense::Matrix;
+ use crate::dof::{DofSet, ElementDofs};
+-use crate::frame::{
+-    Axes, Vec3, cross, dot, norm, rotate_matrix, rotate_to_global, rotate_to_local, scale, sub, to_global, to_local, translation, unit,
+-};
++use crate::frame::{Axes, Vec3, cross, dot, norm, rotate_matrix, rotate_to_global, rotate_to_local, scale, sub, to_global, to_local, unit};
+ use crate::pipe::{PipePressure, PipeStress, PipeWall};
+ use crate::quadrature::gauss_legendre;
+ use crate::rotation::{self, Mat3};
+@@ -107,6 +105,48 @@ pub(crate) fn section_stiffness(section: &BeamSection) -> ([f64; 3], [f64; 3]) {
+     ([e * p.area, g * p.shear_y, g * p.shear_z], [g * p.torsion, e * p.iy, e * p.iz])
+ }
+ 
++/// Timoshenko/Hermite deflection shape functions on ξ = x/L ∈ [0, 1], in a plane with θ = dw/dx.
++fn hermite_deflection(l: f64, phi: f64, xi: f64) -> [f64; 4] {
++    let mu = 1.0 / (1.0 + phi);
++    let x2 = xi * xi;
++    let x3 = x2 * xi;
++    [
++        mu * (2.0 * x3 - 3.0 * x2 - phi * xi + 1.0 + phi),
++        mu * l * (x3 - (2.0 + phi / 2.0) * x2 + (1.0 + phi / 2.0) * xi),
++        -mu * (2.0 * x3 - 3.0 * x2 - phi * xi),
++        mu * l * (x3 - (1.0 - phi / 2.0) * x2 - phi / 2.0 * xi),
++    ]
++}
++
++/// Timoshenko/Hermite cross-section rotation shape functions on ξ = x/L ∈ [0, 1].
++fn hermite_rotation(l: f64, phi: f64, xi: f64) -> [f64; 4] {
++    let mu = 1.0 / (1.0 + phi);
++    let x2 = xi * xi;
++    [mu * 6.0 / l * (x2 - xi), mu * (3.0 * x2 - (4.0 + phi) * xi + 1.0 + phi), -mu * 6.0 / l * (x2 - xi), mu * (3.0 * x2 - (2.0 - phi) * xi)]
++}
++
++/// Resultant force per unit length and cross-sectional rotary moment per unit length (both in
++/// global axes) of a spatially varying force per volume `b(x)` at a beam station with centroid
++/// `origin` and local axes `axes` (`e₁` tangent, `e₂` width, `e₃` height). Exact for any affine
++/// field `b(x)`.
++pub(crate) fn cross_section_load(origin: Vec3, axes: Axes, prop: BeamProperties, b: &impl Fn([f64; 3]) -> [f64; 3]) -> ([f64; 3], [f64; 3]) {
++    let ry = (2.0 * prop.iz / prop.area).sqrt();
++    let rz = (2.0 * prop.iy / prop.area).sqrt();
++    let w = prop.area / 4.0;
++    let offsets = [axes[1].map(|c| ry * c), axes[1].map(|c| -ry * c), axes[2].map(|c| rz * c), axes[2].map(|c| -rz * c)];
++    let mut force = [0.0; 3];
++    let mut moment = [0.0; 3];
++    for r in offsets {
++        let bv = b([origin[0] + r[0], origin[1] + r[1], origin[2] + r[2]]);
++        let m = cross(r, bv);
++        for k in 0..3 {
++            force[k] += w * bv[k];
++            moment[k] += w * m[k];
++        }
++    }
++    (force, moment)
++}
++
+ /// One bending plane's stiffness and mass (deflection, rotation at node 1, then node 2), with
+ /// θ = dw/dx in the plane's own convention.
+ fn bending_plane(ei: f64, shear: Option<f64>, rho_a: f64, rho_i: f64, l: f64) -> ([[f64; 4]; 4], [[f64; 4]; 4]) {
+@@ -118,17 +158,10 @@ fn bending_plane(ei: f64, shear: Option<f64>, rho_a: f64, rho_i: f64, l: f64) ->
+     let (mut k, mut m) = ([[0.0; 4]; 4], [[0.0; 4]; 4]);
+     for &(x, w) in gauss_legendre(4) {
+         let xi = 0.5 * (x + 1.0);
+-        let w = 0.5 * w * l;
+         let x2 = xi * xi;
+-        let x3 = x2 * xi;
+-        let nw = [
+-            mu * (2.0 * x3 - 3.0 * x2 - phi * xi + 1.0 + phi),
+-            mu * l * (x3 - (2.0 + phi / 2.0) * x2 + (1.0 + phi / 2.0) * xi),
+-            -mu * (2.0 * x3 - 3.0 * x2 - phi * xi),
+-            mu * l * (x3 - (1.0 - phi / 2.0) * x2 - phi / 2.0 * xi),
+-        ];
+-        let nt =
+-            [mu * 6.0 / l * (x2 - xi), mu * (3.0 * x2 - (4.0 + phi) * xi + 1.0 + phi), -mu * 6.0 / l * (x2 - xi), mu * (3.0 * x2 - (2.0 - phi) * xi)];
++        let w = 0.5 * w * l;
++        let nw = hermite_deflection(l, phi, xi);
++        let nt = hermite_rotation(l, phi, xi);
+         // θ' and γ = w' − θ.
+         let dt = [
+             mu * 6.0 / (l * l) * (2.0 * xi - 1.0),
+@@ -156,6 +189,7 @@ fn bending_plane(ei: f64, shear: Option<f64>, rho_a: f64, rho_i: f64, l: f64) ->
+ /// A two-node beam element.
+ #[derive(Debug, Clone, Copy)]
+ pub struct Beam {
++    start: [f64; 3],
+     axes: Axes,
+     length: f64,
+     section: BeamSection,
+@@ -236,7 +270,8 @@ fn bending_rotational_stiffness(ei: f64, shear: Option<f64>, length: f64) -> (f6
+ impl Beam {
+     pub fn new(xyz: &[[f64; 3]], orientation: Vec3, section: BeamSection) -> Result<Beam> {
+         let (axes, length) = beam_axes(xyz, orientation)?;
+-        Ok(Beam { axes, length, section })
++        let start = xyz.first().copied().unwrap_or_default();
++        Ok(Beam { start, axes, length, section })
+     }
+ 
+     pub fn axes(&self) -> Axes {
+@@ -317,10 +352,50 @@ impl Beam {
+         rotate_matrix(&d, &self.axes)
+     }
+ 
+-    /// Consistent nodal loads of a uniform force per volume b, in local axes: the consistent
+-    /// mass of unit density times the uniform nodal translation.
++    /// Consistent nodal loads of a spatially varying force per volume `b(x)`, in local axes.
++    fn local_body_force_field(&self, b: impl Fn([f64; 3]) -> [f64; 3]) -> Vec<f64> {
++        let (p, e, g, l) = (self.section.properties, self.section.young, self.section.shear_modulus, self.length);
++        let timoshenko = self.section.theory == BeamTheory::Timoshenko;
++        let (phi_y, phi_z) =
++            if timoshenko { (12.0 * e * p.iz / (g * p.shear_y * l * l), 12.0 * e * p.iy / (g * p.shear_z * l * l)) } else { (0.0, 0.0) };
++        let mut f = vec![0.0; 12];
++        for &(x, weight) in gauss_legendre(4) {
++            let xi = 0.5 * (x + 1.0);
++            let w = 0.5 * weight * l;
++            let pos = [0, 1, 2].map(|k| self.start[k] + xi * l * self.axes[0][k]);
++            let (force_g, moment_g) = cross_section_load(pos, self.axes, p, &b);
++            let fl = to_local(&self.axes, force_g);
++            let ml = to_local(&self.axes, moment_g);
++            f[0] += w * (1.0 - xi) * fl[0];
++            f[6] += w * xi * fl[0];
++            f[3] += w * (1.0 - xi) * ml[0];
++            f[9] += w * xi * ml[0];
++            let nw_y = hermite_deflection(l, phi_y, xi);
++            let nt_y = if timoshenko { hermite_rotation(l, phi_y, xi) } else { [0.0; 4] };
++            for (a, &dof) in [1usize, 5, 7, 11].iter().enumerate() {
++                if let Some(v) = f.get_mut(dof) {
++                    *v += w * (nw_y[a] * fl[1] + nt_y[a] * ml[2]);
++                }
++            }
++            let nw_z = hermite_deflection(l, phi_z, xi);
++            let nt_z = if timoshenko { hermite_rotation(l, phi_z, xi) } else { [0.0; 4] };
++            for (a, (&dof, sign)) in [2usize, 4, 8, 10].iter().zip([1.0, -1.0, 1.0, -1.0]).enumerate() {
++                if let Some(v) = f.get_mut(dof) {
++                    *v += w * sign * (nw_z[a] * fl[2] - nt_z[a] * ml[1]);
++                }
++            }
++        }
++        f
++    }
++
++    /// Consistent nodal loads of a uniform force per volume b, in local axes.
+     fn local_body_force(&self, b: [f64; 3]) -> Vec<f64> {
+-        self.local(1.0).1.mul_vec(&translation(to_local(&self.axes, b), 2))
++        self.local_body_force_field(|_| b)
++    }
++
++    /// Consistent nodal forces and moments (global) of a spatially varying force per volume `b(x)`.
++    pub fn body_force_field(&self, b: impl Fn([f64; 3]) -> [f64; 3]) -> Vec<f64> {
++        rotate_to_global(&self.local_body_force_field(b), &self.axes)
+     }
+ 
+     /// Consistent nodal forces and moments (global) of a uniform force per volume b.
+@@ -357,9 +432,9 @@ impl Beam {
+     }
+ 
+     /// Section forces at the ends for the nodal displacements and rotations `u` (global, 12)
+-    /// under a uniform force per volume `body` acting on the element and, in a pipe, the
+-    /// pressure inside and around it: N is then the force in the wall.
+-    pub fn forces(&self, u: &[f64], body: [f64; 3], pressure: Option<PipePressure>) -> Result<BeamForces> {
++    /// under a spatially varying force per volume `body(x)` acting on the element and, in a pipe,
++    /// the pressure inside and around it: N is then the force in the wall.
++    pub fn forces_field(&self, u: &[f64], body: impl Fn([f64; 3]) -> [f64; 3], pressure: Option<PipePressure>) -> Result<BeamForces> {
+         if u.len() != 12 {
+             return Err(Error::Invalid(format!("{} values for a beam element with 12 degrees of freedom", u.len())));
+         }
+@@ -370,11 +445,15 @@ impl Beam {
+             None => [0.0; 12],
+         };
+         let ku = self.local(0.0).0.mul_vec(&rotate_to_local(u, &self.axes));
+-        let end: Vec<f64> = ku.iter().zip(self.local_body_force(body)).zip(initial).map(|((a, b), c)| a - b - c).collect();
++        let end: Vec<f64> = ku.iter().zip(self.local_body_force_field(body)).zip(initial).map(|((a, b), c)| a - b - c).collect();
+         let at = |i: usize| end.get(i).copied().unwrap_or(0.0);
+         Ok(BeamForces { axes: [self.axes; 2], ends: [std::array::from_fn(|c| -at(c)), std::array::from_fn(|c| at(6 + c))] })
+     }
+ 
++    pub fn forces(&self, u: &[f64], body: [f64; 3], pressure: Option<PipePressure>) -> Result<BeamForces> {
++        self.forces_field(u, |_| body, pressure)
++    }
++
+     /// Lumped translational mass `m_t = ½ ρ A L` and local-axis rotary inertias `[i_x, i_y, i_z]`
+     /// per node for explicit time integration:
+     /// - `i_x = ½ ρ (I_y + I_z) L`: half the polar rotary inertia about the beam's local axis `x`
+@@ -960,4 +1039,33 @@ mod tests {
+             assert!((planar - want).abs() < 1e-12 * want, "{theory:?}: {planar} vs {want}");
+         }
+     }
++
++    #[test]
++    fn body_force_field_integrates_linear_axial_and_transverse_loads() {
++        let profile = BeamProfile::Rectangle { width: 2.0, height: 3.0 };
++        let area = profile.properties(0.3).area;
++        for theory in [BeamTheory::Timoshenko, BeamTheory::EulerBernoulli] {
++            let section = BeamSection::new(&profile, &STEEL, theory).unwrap();
++            let l = 10.0;
++            let beam = Beam::new(&[[0.0; 3], [l, 0.0, 0.0]], [0.0, 1.0, 0.0], section).unwrap();
++            let f_lin = beam.body_force_field(|x| [x[0], 0.0, x[0]]);
++            // Axial linear: ∫ (1 − ξ) x A dx = A L² / 6, ∫ ξ x A dx = A L² / 3.
++            assert!((f_lin[0] - area * l * l / 6.0).abs() < 1e-12);
++            assert!((f_lin[6] - area * l * l / 3.0).abs() < 1e-12);
++            // Total transverse shear: A L² / 2; moment at x=0 for q(x) = q0 x/L is − ∫ x q(x) dx = −A L³ / 3.
++            assert!((f_lin[2] + f_lin[8] - area * l * l / 2.0).abs() < 1e-12);
++            let total_my = f_lin[4] + f_lin[10] - l * f_lin[8];
++            assert!((total_my + area * l * l * l / 3.0).abs() < 1e-11, "{total_my} vs {}", -area * l * l * l / 3.0);
++            // Torsional rotary inertia from b(x) = [0, -z, y] (pure angular acceleration α_x = -1): (I_y + I_z) L.
++            let prop = profile.properties(0.3);
++            let ft = beam.body_force_field(|x| [0.0, -x[2], x[1]]);
++            let want_mx = (prop.iy + prop.iz) * l;
++            assert!((ft[3] - 0.5 * want_mx).abs() < 1e-12 * want_mx && (ft[9] - 0.5 * want_mx).abs() < 1e-12 * want_mx);
++            // Bending rotary inertia from b(x) = [z, 0, 0]: I_y L in Timoshenko, 0 in Euler-Bernoulli.
++            let fb = beam.body_force_field(|x| [x[2], 0.0, 0.0]);
++            let my_tot = fb[4] + fb[10] - l * fb[8];
++            let want_my = if theory == BeamTheory::Timoshenko { prop.iy * l } else { 0.0 };
++            assert!((my_tot - want_my).abs() < 1e-12 * prop.iy * l, "{theory:?}: {my_tot} vs {want_my}");
++        }
++    }
+ }
+diff --git a/crates/fem/src/beam3.rs b/crates/fem/src/beam3.rs
+index 1075559fcb..f2a7c95348 100644
+--- a/crates/fem/src/beam3.rs
++++ b/crates/fem/src/beam3.rs
+@@ -50,7 +50,7 @@
+ use fieldcraft_model::{AxisProblem, BeamTheory};
+ 
+ use crate::basis::Basis;
+-use crate::beam::{BeamForces, BeamSection, section_axes, section_stiffness};
++use crate::beam::{BeamForces, BeamSection, cross_section_load, section_axes, section_stiffness};
+ use crate::dense::Matrix;
+ use crate::dof::{DofSet, ElementDofs};
+ use crate::frame::{Axes, Vec3, norm, to_local, unit};
+@@ -68,6 +68,7 @@ const TYING: [(f64, f64); 2] = GAUSS2;
+ /// The geometry at one point of the axis.
+ #[derive(Debug, Clone, Copy)]
+ struct Station {
++    xyz: Vec3,
+     n: [f64; NODES],
+     /// ∂Nᵢ/∂s.
+     ds: [f64; NODES],
+@@ -78,11 +79,12 @@ struct Station {
+ fn station(xyz: &[[f64; 3]; NODES], orientation: Vec3, xi: f64) -> Result<Station> {
+     let s = Basis::Line3.eval([xi, 0.0, 0.0]);
+     let n: [f64; NODES] = std::array::from_fn(|i| s.n.get(i).copied().unwrap_or(0.0));
++    let pos: Vec3 = std::array::from_fn(|c| (0..NODES).map(|i| n[i] * xyz[i][c]).sum());
+     let dn: [f64; NODES] = std::array::from_fn(|i| s.dn.get(i).map_or(0.0, |d| d[0]));
+     let d: Vec3 = std::array::from_fn(|c| (0..NODES).map(|i| dn[i] * xyz[i][c]).sum());
+     let jacobian = norm(d);
+     let t = unit(d).ok_or_else(|| Error::Degenerate("the beam's axis has no tangent".into()))?;
+-    Ok(Station { n, ds: dn.map(|v| v / jacobian), axes: section_axes(t, orientation)?, jacobian })
++    Ok(Station { xyz: pos, n, ds: dn.map(|v| v / jacobian), axes: section_axes(t, orientation)?, jacobian })
+ }
+ 
+ /// Rows of the strains Γ₁, Γ₂, Γ₃ (along e₁, e₂, e₃) over the element's unknowns:
+@@ -265,15 +267,19 @@ impl Beam3 {
+         Ok(m)
+     }
+ 
+-    /// Consistent nodal forces (global, 18; no moments) of a uniform force per volume b.
+-    pub fn body_force(&self, b: [f64; 3]) -> Vec<f64> {
+-        let area = self.section.properties.area;
++    /// Consistent nodal forces and moments (global, 18) of a spatially varying force per volume `b(x)`.
++    pub fn body_force_field(&self, b: impl Fn([f64; 3]) -> [f64; 3]) -> Vec<f64> {
+         let mut f = vec![0.0; DOFS];
+         for (p, _, w) in &self.gauss {
++            let ds = w * p.jacobian;
++            let (force, moment) = cross_section_load(p.xyz, p.axes, self.section.properties, &b);
+             for i in 0..NODES {
+-                for (c, bc) in b.iter().enumerate() {
++                for c in 0..3 {
+                     if let Some(v) = f.get_mut(PER_NODE * i + c) {
+-                        *v += w * p.jacobian * area * p.n[i] * bc;
++                        *v += ds * p.n[i] * force[c];
++                    }
++                    if let Some(v) = f.get_mut(PER_NODE * i + 3 + c) {
++                        *v += ds * p.n[i] * moment[c];
+                     }
+                 }
+             }
+@@ -281,14 +287,19 @@ impl Beam3 {
+         f
+     }
+ 
++    /// Consistent nodal forces (global, 18; no moments) of a uniform force per volume b.
++    pub fn body_force(&self, b: [f64; 3]) -> Vec<f64> {
++        self.body_force_field(|_| b)
++    }
++
+     /// Section forces at the two ends for the nodal displacements and rotations `u` (global,
+-    /// 18) under a uniform force per volume `body`.
+-    pub fn forces(&self, u: &[f64], body: [f64; 3]) -> Result<BeamForces> {
++    /// 18) under a spatially varying force per volume `body(x)`.
++    pub fn forces_field(&self, u: &[f64], body: impl Fn([f64; 3]) -> [f64; 3]) -> Result<BeamForces> {
+         if u.len() != DOFS {
+             return Err(Error::Invalid(format!("{} values for a three-node beam with {DOFS} degrees of freedom", u.len())));
+         }
+         let ku = self.stiffness().mul_vec(u);
+-        let r: Vec<f64> = ku.iter().zip(self.body_force(body)).map(|(a, b)| a - b).collect();
++        let r: Vec<f64> = ku.iter().zip(self.body_force_field(body)).map(|(a, b)| a - b).collect();
+         let at = |i: usize| r.get(i).copied().unwrap_or(0.0);
+         let end = |node: usize, sign: f64| -> [f64; 6] {
+             let axes = self.ends[node];
+@@ -298,6 +309,12 @@ impl Beam3 {
+         };
+         Ok(BeamForces { axes: self.ends, ends: [end(0, -1.0), end(1, 1.0)] })
+     }
++
++    /// Section forces at the two ends for the nodal displacements and rotations `u` (global,
++    /// 18) under a uniform force per volume `body`.
++    pub fn forces(&self, u: &[f64], body: [f64; 3]) -> Result<BeamForces> {
++        self.forces_field(u, |_| body)
++    }
+ }
+ 
+ #[cfg(test)]
+@@ -426,6 +443,21 @@ mod tests {
+             assert!((lumped.get(6 * node, 6 * node) - share * mass).abs() < 1e-12 * mass);
+             assert!((lumped.get(6 * node + 3, 6 * node + 3) - share * twist).abs() < 1e-12 * twist);
+         }
++        let area = s.properties.area;
++        let f_lin = straight.body_force_field(|x| [x[0], 0.0, 0.0]);
++        let total = f_lin[0] + f_lin[6] + f_lin[12];
++        assert!((total - area * 60.0 * 60.0 / 2.0).abs() < 1e-12 * total, "{total}");
++        assert!((f_lin[6] - area * 60.0 * 60.0 / 6.0).abs() < 1e-12 * total);
++        assert!((f_lin[12] - area * 60.0 * 60.0 / 3.0).abs() < 1e-12 * total);
++        // Torsional and bending rotary inertia across the cross-section.
++        let ft = straight.body_force_field(|x| [0.0, -x[2], x[1]]);
++        let mx: f64 = [3, 9, 15].iter().map(|&i| ft[i]).sum();
++        let want_mx = (s.properties.iy + s.properties.iz) * 60.0;
++        assert!((mx - want_mx).abs() < 1e-12 * want_mx, "{mx} vs {want_mx}");
++        let fb = straight.body_force_field(|x| [x[2], 0.0, 0.0]);
++        let my: f64 = [4, 10, 16].iter().map(|&i| fb[i]).sum();
++        let want_my = s.properties.iy * 60.0;
++        assert!((my - want_my).abs() < 1e-12 * want_my, "{my} vs {want_my}");
+     }
+ 
+     #[test]
+diff --git a/crates/fem/src/shell.rs b/crates/fem/src/shell.rs
+index d4528102ea..6baa9b2854 100644
+--- a/crates/fem/src/shell.rs
++++ b/crates/fem/src/shell.rs
+@@ -95,9 +95,7 @@ use fieldcraft_model::{Elastic, ElementKind, Hourglass, HourglassKind};
+ 
+ use crate::dense::Matrix;
+ use crate::dof::{DofSet, ElementDofs};
+-use crate::frame::{
+-    Axes, cross, dot, norm, rotate_matrix, rotate_to_global, rotate_to_local, sub, tensor_to_global, to_global, to_local, translation, unit,
+-};
++use crate::frame::{Axes, cross, dot, norm, rotate_matrix, rotate_to_global, rotate_to_local, sub, tensor_to_global, to_global, to_local, unit};
+ use crate::quadrature::{Rule, legendre};
+ use crate::rotation::{self, Mat3};
+ use crate::{Error, Result};
+@@ -233,6 +231,7 @@ pub struct Shell {
+     axes: Axes,
+     /// The nodes in the element plane (local x, y).
+     local: [[f64; 2]; 4],
++    centre: [f64; 3],
+     section: ShellSection,
+     area: f64,
+     /// The nodes' offsets from the mean plane along e₃ (a quadrilateral's are h, −h, h, −h; a triangle's are zero).
+@@ -305,7 +304,13 @@ impl Shell {
+                 "a quad4 shell element is warped by {warp:.3e} out of its plane (more than a tenth of its size); split it into triangles"
+             )));
+         }
+-        let mut shell = Shell { kind, nodes, axes, local, section, area: 0.0, offsets };
++        let mut centre = [0.0; 3];
++        for x in xyz {
++            for k in 0..3 {
++                centre[k] += x[k] / nodes as f64;
++            }
++        }
++        let mut shell = Shell { kind, nodes, axes, local, centre, section, area: 0.0, offsets };
+         shell.area = shell.rule().points().iter().map(|q| shell.map(q.xi[0], q.xi[1]).map_or(0.0, |m| m.det * q.weight)).sum();
+         if !(shell.area > 0.0) {
+             return Err(Error::Degenerate(format!("a {} shell element is degenerate (zero area, inverted or not convex)", kind.name())));
+@@ -628,11 +633,55 @@ impl Shell {
+         Ok(diag)
+     }
+ 
+-    /// Consistent nodal forces and moments (global) of a uniform force per volume b: the
+-    /// consistent mass of unit density times the uniform nodal translation b.
++    /// Physical point on the shell's reference surface at shape values `n`.
++    fn global_mean_point(&self, n: &[f64; 4]) -> [f64; 3] {
++        let mut x = self.centre;
++        for ((l, o), ni) in self.local.iter().zip(self.offsets).zip(*n).take(self.nodes) {
++            for k in 0..3 {
++                x[k] += ni * (l[0] * self.axes[0][k] + l[1] * self.axes[1][k] + o * self.axes[2][k]);
++            }
++        }
++        x
++    }
++
++    /// Consistent nodal forces and moments (global) of a spatially varying force per volume
++    /// `b(x)`: ∫ Nᵀ b(x) dV integrated over the shell area and across its thickness `[e − t/2, e + t/2]`,
++    /// capturing both eccentricity couples and through-thickness rotary inertia.
++    pub fn body_force_field(&self, b: impl Fn([f64; 3]) -> [f64; 3]) -> Result<Vec<f64>> {
++        let (t, e) = (self.section.thickness, self.section.eccentricity);
++        let g = 1.0 / 3.0f64.sqrt();
++        let zs = [e - 0.5 * t * g, e + 0.5 * t * g];
++        let wz = 0.5 * t;
++        let mut f = vec![0.0; self.size()];
++        for p in self.rule().points() {
++            let m = self.map(p.xi[0], p.xi[1])?;
++            let x0 = self.global_mean_point(&m.n);
++            for z in zs {
++                let pt = [0, 1, 2].map(|k| x0[k] + z * self.axes[2][k]);
++                let bl = to_local(&self.axes, b(pt));
++                let w = m.det * p.weight * wz;
++                for i in 0..self.nodes {
++                    let wi = w * m.n[i];
++                    for c in 0..3 {
++                        if let Some(v) = f.get_mut(6 * i + c) {
++                            *v += wi * bl[c];
++                        }
++                    }
++                    if let Some(v) = f.get_mut(6 * i + 3) {
++                        *v -= wi * z * bl[1];
++                    }
++                    if let Some(v) = f.get_mut(6 * i + 4) {
++                        *v += wi * z * bl[0];
++                    }
++                }
++            }
++        }
++        Ok(rotate_to_global(&f, &self.axes))
++    }
++
++    /// Consistent nodal forces and moments (global) of a uniform force per volume b.
+     pub fn body_force(&self, b: [f64; 3]) -> Result<Vec<f64>> {
+-        let r = translation(to_local(&self.axes, b), self.nodes);
+-        Ok(rotate_to_global(&self.local_mass(1.0)?.mul_vec(&r), &self.axes))
++        self.body_force_field(|_| b)
+     }
+ 
+     /// Section forces and surface stresses for the element's nodal displacements and rotations
+@@ -804,7 +853,7 @@ fn build_explicit_frame(
+     } else {
+         [0.0; 4]
+     };
+-    let helper = Shell { kind, nodes, axes, local, section, area, offsets };
++    let helper = Shell { kind, nodes, axes, local, centre: [0.0; 3], section, area, offsets };
+     let rule = if kind == ElementKind::Tri3 { Rule::Tri3 } else { Rule::Quad(2) };
+     let tying = if kind == ElementKind::Tri3 { Some(helper.tying()?) } else { None };
+     let mut drill = Vec::new();
+@@ -1585,4 +1634,38 @@ mod tests {
+             assert!((w2_scaled * f - w2_base).abs() < 1e-12 * w2_base, "{hg:?}: {w2_scaled} * {f} vs {w2_base}");
+         }
+     }
++
++    #[test]
++    fn body_force_field_integrates_linear_tangential_load_exactly() {
++        let elastic = Elastic::Isotropic { young: 210e3, poisson: 0.3 };
++        let xyz = [[1.0, 0.0, 0.0], [3.0, 0.0, 0.0], [3.0, 2.0, 0.0], [1.0, 2.0, 0.0]];
++        let t = 0.2;
++        for offset in [0.0, 0.25] {
++            let shell = Shell::new(ElementKind::Quad4, &xyz, ShellSection::new(t, offset, &elastic).unwrap()).unwrap();
++            let uniform = shell.body_force_field(|_| [1.5, -2.0, 3.0]).unwrap();
++            // Analytical integral over [1, 3] × [0, 2] (A = 4, ∫ N_i dA = A/4 = 1) × [e − t/2, e + t/2]:
++            // nodal force is t · b, and nodal moment from ∫ z dz = t · e is (−t e b_y, t e b_x, 0).
++            let e = -offset * t;
++            let want_uniform = [t * 1.5, t * -2.0, t * 3.0, -t * e * -2.0, t * e * 1.5, 0.0];
++            for i in 0..4 {
++                for c in 0..6 {
++                    let a = uniform[6 * i + c];
++                    let b = want_uniform[c];
++                    assert!((a - b).abs() < 1e-12, "node {i} comp {c}: {a} vs {b}");
++                }
++            }
++            // Pure tangential load b(x) = (-y, x, 0) about origin: total torque z is t ∫ (x² + y²) dA.
++            // Over [1, 3] × [0, 2]: A = 4, ∫ x² = (27−1)/3 · 2 = 52/3, ∫ y² = 2 · 8/3 = 16/3 -> 68/3.
++            let f = shell.body_force_field(|x| [-x[1], x[0], 0.0]).unwrap();
++            let torque_z: f64 = xyz.iter().enumerate().map(|(i, p)| p[0] * f[6 * i + 1] - p[1] * f[6 * i]).sum();
++            let want = t * 68.0 / 3.0;
++            assert!((torque_z - want).abs() < 1e-11 * want, "{torque_z} vs {want}");
++            // Through-thickness gradient b_y = z gives rotary couple −(t³/12 + t e²) A on θ_x.
++            let e = -offset * t;
++            let fz = shell.body_force_field(|x| [0.0, x[2], 0.0]).unwrap();
++            let mx: f64 = (0..4).map(|i| fz[6 * i + 3]).sum();
++            let want_mx = -shell.area() * (t.powi(3) / 12.0 + t * e * e);
++            assert!((mx - want_mx).abs() < 1e-12 * want_mx.abs(), "{mx} vs {want_mx}");
++        }
++    }
+ }
+diff --git a/crates/fem/src/truss.rs b/crates/fem/src/truss.rs
+index 99d916a8bb..76d01d0c9f 100644
+--- a/crates/fem/src/truss.rs
++++ b/crates/fem/src/truss.rs
+@@ -203,20 +203,26 @@ impl<'a> Truss<'a> {
+         Ok(diagonal.iter().map(|d| d * total / sum).collect())
+     }
+ 
+-    /// Consistent nodal forces of a force `b` per volume.
+-    pub fn body_force(&self, b: [f64; 3], area: f64) -> Result<Vec<[f64; 3]>> {
++    /// Consistent nodal forces of a spatially varying force per volume `b(x)`.
++    pub fn body_force_field(&self, b: impl Fn([f64; 3]) -> [f64; 3], area: f64) -> Result<Vec<[f64; 3]>> {
+         let mut f = vec![[0.0; 3]; self.nodes()];
+         for p in self.points()? {
++            let bv = b(p.xyz);
+             for (i, fi) in f.iter_mut().enumerate() {
+                 let w = area * p.weight * p.jacobian * p.n[i];
+                 for k in 0..3 {
+-                    fi[k] += w * b[k];
++                    fi[k] += w * bv[k];
+                 }
+             }
+         }
+         Ok(f)
+     }
+ 
++    /// Consistent nodal forces of a force `b` per volume.
++    pub fn body_force(&self, b: [f64; 3], area: f64) -> Result<Vec<[f64; 3]>> {
++        self.body_force_field(|_| b, area)
++    }
++
+     /// At each integration point, the row that gives the axial strain from the element's
+     /// displacements (3n, node by node), and the tangent there: ε = row · u.
+     pub fn strain_operator(&self) -> Result<Vec<(Vec<f64>, [f64; 3])>> {
+@@ -538,5 +544,9 @@ mod tests {
+             assert!((a - b).abs() < 1e-9 * 2e5 * 2.0 * eps, "{a} vs {b}");
+         }
+         assert!(truss.thermal_load(2e5, 2.0, &ThermalStrain { alpha, delta: vec![1.0] }).is_err());
++        let f_lin = truss.body_force_field(|x| [x[0], 0.0, 0.0], 2.0).unwrap();
++        let sum_x: f64 = f_lin.iter().map(|v| v[0]).sum();
++        let want = 2.0 * 3.0 * (3.0 * t[0]) / 2.0;
++        assert!((sum_x - want).abs() < 1e-12 * want, "{sum_x} vs {want}");
+     }
+ }
+diff --git a/crates/fem/src/twist.rs b/crates/fem/src/twist.rs
+index 4d06087ef9..01b8fbaf50 100644
+--- a/crates/fem/src/twist.rs
++++ b/crates/fem/src/twist.rs
+@@ -103,6 +103,27 @@ impl<'a> Twisted<'a> {
+         Ok(k)
+     }
+ 
++    /// Consistent nodal forces of a spatially varying force per volume `b(x)` (components along
++    /// u_r, u_z and u_θ): fᵢ = ∫ Nᵢ b(x) dV.
++    pub fn body_force_field(&self, b: impl Fn([f64; 3]) -> [f64; 3]) -> Result<Vec<[f64; 3]>> {
++        let mut f = vec![[0.0; 3]; self.plane.ty.nodes];
++        for p in self.plane.ty.mass.points() {
++            let a = self.plane.at(&p)?;
++            let bv = b(a.x);
++            for (fi, n) in f.iter_mut().zip(a.shape.values()) {
++                for k in 0..3 {
++                    fi[k] += n * bv[k] * a.dv;
++                }
++            }
++        }
++        Ok(f)
++    }
++
++    /// Consistent nodal forces of a uniform force per volume `b` (u_r, u_z, u_θ).
++    pub fn body_force(&self, b: [f64; 3]) -> Result<Vec<[f64; 3]>> {
++        self.body_force_field(|_| b)
++    }
++
+     /// Strain and stress at every integration point for the nodal displacements `u`
+     /// (u_r, u_z, u_θ) and, if given, a thermal strain (which has no shear): the meridian
+     /// element's, with γ_rθ, γ_zθ and their stresses in components xz and yz.
+@@ -273,5 +294,10 @@ mod tests {
+         let on_axis = sq.map(|p| [p[0] - 1.0, p[1], 0.0]);
+         let e = Twisted::new(Plane::new(ElementKind::Quad4, &on_axis, Formulation::IncompatibleModes, Theory::Axisymmetric).unwrap()).unwrap();
+         assert!(e.stiffness(&d).is_ok());
++        // Torque of hoop body force b_θ(r) = α r over r ∈ [0, 1], z ∈ [0, 1]: ∫ r (α r) 2π r dr dz = ½ π α.
++        let alpha = 3.0;
++        let f = e.body_force_field(|x| [0.0, 0.0, alpha * x[0]]).unwrap();
++        let torque: f64 = on_axis.iter().zip(&f).map(|(p, fi)| p[0] * fi[2]).sum();
++        assert!((torque - std::f64::consts::FRAC_PI_2 * alpha).abs() < 1e-12 * alpha, "{torque}");
+     }
+ }
+diff --git a/crates/model/src/check.rs b/crates/model/src/check.rs
+index a2ca596d68..772a31bd77 100644
+--- a/crates/model/src/check.rs
++++ b/crates/model/src/check.rs
+@@ -1607,7 +1607,7 @@ impl Model {
+             | Load::CurrentDensity { .. }
+             | Load::Temperature { .. }
+             | Load::TemperatureField { .. } => true,
+-            Load::Centrifugal { point, axis, .. } => {
++            Load::Centrifugal { angular_acceleration, point, axis, .. } => {
+                 let ok = if extent == Some(Extent::Revolved) {
+                     axis[0] == 0.0 && axis[2] == 0.0 && point[0] == 0.0 && point[2] == 0.0
+                 } else {
+@@ -1619,6 +1619,12 @@ impl Model {
+                         "in a 2D model a rotation is about the Y axis (axisymmetric: through x = 0, z = 0) or about an axis along Z (plane models)",
+                     );
+                 }
++                if extent == Some(Extent::Revolved) && !twist && angular_acceleration.is_some_and(|a| a != 0.0) {
++                    d.error(
++                        subject,
++                        "angular acceleration on a centrifugal load in an axisymmetric model needs a twisted section (otherwise there is no hoop degree of freedom)",
++                    );
++                }
+                 true
+             }
+         };
+diff --git a/crates/model/src/convert.rs b/crates/model/src/convert.rs
+index aefb8f3dcf..b59292ed26 100644
+--- a/crates/model/src/convert.rs
++++ b/crates/model/src/convert.rs
+@@ -323,8 +323,11 @@ impl Quantities for Load {
+             Load::Pressure { set: _, magnitude } => f(Q::Pressure, magnitude),
+             Load::Gravity { acceleration, set: _ } => each(acceleration, Q::Acceleration, f),
+             Load::BodyForce { set: _, vector } => each(vector, Q::ForcePerVolume, f),
+-            Load::Centrifugal { angular_velocity, point, axis: _, set: _ } => {
++            Load::Centrifugal { angular_velocity, angular_acceleration, point, axis: _, set: _ } => {
+                 f(Q::AngularVelocity, angular_velocity);
++                if let Some(a) = angular_acceleration {
++                    f(Q::AngularAcceleration, a);
++                }
+                 each(point, Q::Length, f);
+             }
+             Load::SurfaceFlux { set: _, flux } => f(Q::HeatFlux, flux),
+diff --git a/crates/model/src/lib.rs b/crates/model/src/lib.rs
+index 53f10cb066..e868fe8d33 100644
+--- a/crates/model/src/lib.rs
++++ b/crates/model/src/lib.rs
+@@ -107,7 +107,7 @@ pub use instances::{PartInstance, check_rigid_transform};
+ pub use line_axis::{AxisProblem, ORIENTATION_PARALLEL, check_line_axis};
+ pub use loads::{
+     Distribution, Load, NodalTemperature, STEFAN_BOLTZMANN, SurfaceRadiation, TRANSVERSE_ROUNDING, TemperatureExpression, VACUUM_PERMEABILITY,
+-    centrifugal_acceleration, step_temperatures,
++    centrifugal_acceleration, rotational_acceleration, rotational_vectors, step_temperatures,
+ };
+ pub use materials::{
+     Damage, Directional, Elastic, Electromagnetic, Erosion, Fatigue, Fluid, Hardening, HardeningPoint, Hyperelastic, MAX_RELATIVE, Material,
+diff --git a/crates/model/src/loads.rs b/crates/model/src/loads.rs
+index 97f7c056c0..20405852ba 100644
+--- a/crates/model/src/loads.rs
++++ b/crates/model/src/loads.rs
+@@ -118,11 +118,19 @@ pub enum Load {
+     },
+     /// A force per volume on the set's elements.
+     BodyForce { set: String, vector: [f64; 3] },
+-    /// The centrifugal load of a steady rotation at `angular_velocity` (radians per time unit)
+-    /// about the axis through `point` along `axis`: a force per volume ρ ω² r on the mass of the
+-    /// set's elements (or the whole model), r the distance from the axis, pointing away from it.
++    /// The rotational load of spinning at `angular_velocity` (rad/s) and accelerating at
++    /// `angular_acceleration` (rad/s², default 0) about the right-handed axis through `point`
++    /// along `axis`: the Euler and centrifugal D'Alembert body force per volume
++    /// ρ (ω² r⊥ − α × (x − p)) on the mass of the set's elements (or the whole model), plus the
++    /// rotary inertia couple −I α − ω × (I ω) on discrete rotational inertias (J. L. Meriam &
++    /// L. G. Kraige, *Engineering Mechanics: Dynamics*; for a hollow annular disk under uniform
++    /// angular acceleration, polar tangential equilibrium gives τ_rθ(r) = −ρ α (R⁴ − r⁴) / (4 r²),
++    /// S. P. Timoshenko & J. N. Goodier, *Theory of Elasticity*, 3rd ed., McGraw-Hill 1970, ch. 4).
+     Centrifugal {
++        #[serde(default)]
+         angular_velocity: f64,
++        #[serde(default, skip_serializing_if = "Option::is_none")]
++        angular_acceleration: Option<f64>,
+         point: [f64; 3],
+         axis: [f64; 3],
+         #[serde(default, skip_serializing_if = "Option::is_none")]
+@@ -309,15 +317,38 @@ pub fn step_temperatures(
+     Ok(field)
+ }
+ 
+-/// The centrifugal acceleration ω² r at `x` of a rotation at `angular_velocity` about the axis
+-/// through `point` along `axis` (any length, not zero): r is the part of `x − point` normal to
++/// The centrifugal acceleration ω² r⊥ at `x` of a rotation at `angular_velocity` about the axis
++/// through `point` along `axis` (any length, not zero): r⊥ is the part of `x − point` normal to
+ /// the axis, so the acceleration points away from the axis.
+ pub fn centrifugal_acceleration(angular_velocity: f64, point: [f64; 3], axis: [f64; 3], x: [f64; 3]) -> [f64; 3] {
++    rotational_acceleration(angular_velocity, 0.0, point, axis, x)
++}
++
++/// The rotational vectors (ω, α) along the right-handed unit direction of `axis` (both zero if
++/// `axis` is zero).
++pub fn rotational_vectors(angular_velocity: f64, angular_acceleration: f64, axis: [f64; 3]) -> ([f64; 3], [f64; 3]) {
++    let len = (axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]).sqrt();
++    if len == 0.0 {
++        return ([0.0; 3], [0.0; 3]);
++    }
++    let u = axis.map(|c| c / len);
++    (u.map(|c| angular_velocity * c), u.map(|c| angular_acceleration * c))
++}
++
++/// The rotational acceleration ω² r⊥ − α × (x − point) at `x` of a frame spinning at
++/// `angular_velocity` and accelerating at `angular_acceleration` about the right-handed axis
++/// through `point` along `axis` (any length, not zero). Multiplied by density ρ it gives the
++/// D'Alembert body force per volume ρ (ω² r⊥ − α × (x − point)) (J. L. Meriam & L. G. Kraige,
++/// *Engineering Mechanics: Dynamics*).
++pub fn rotational_acceleration(angular_velocity: f64, angular_acceleration: f64, point: [f64; 3], axis: [f64; 3], x: [f64; 3]) -> [f64; 3] {
+     let len2 = axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2];
+     let d = [x[0] - point[0], x[1] - point[1], x[2] - point[2]];
+     let along = if len2 > 0.0 { (d[0] * axis[0] + d[1] * axis[1] + d[2] * axis[2]) / len2 } else { 0.0 };
+     let w2 = angular_velocity * angular_velocity;
+-    [0, 1, 2].map(|k| w2 * (d[k] - along * axis[k]))
++    let scale = if len2 > 0.0 && angular_acceleration != 0.0 { angular_acceleration / len2.sqrt() } else { 0.0 };
++    let alpha_cross_d =
++        [scale * (axis[1] * d[2] - axis[2] * d[1]), scale * (axis[2] * d[0] - axis[0] * d[2]), scale * (axis[0] * d[1] - axis[1] * d[0])];
++    [0, 1, 2].map(|k| w2 * (d[k] - along * axis[k]) - alpha_cross_d[k])
+ }
+ 
+ impl Load {
+@@ -412,12 +443,14 @@ impl Load {
+                 finite("pressure", *magnitude)?;
+                 return Ok(());
+             }
+-            Load::Centrifugal { angular_velocity, point, axis, .. } => {
++            Load::Centrifugal { angular_velocity, angular_acceleration, point, axis, .. } => {
+                 let w = finite("angular velocity", *angular_velocity)?;
+-                if w == 0.0 || !(w * w).is_finite() {
+-                    return Err(Error::Invalid(format!(
+-                        "a centrifugal load's angular velocity must be a non-zero number whose square is finite, got {w}"
+-                    )));
++                if !(w * w).is_finite() {
++                    return Err(Error::Invalid(format!("a centrifugal load's angular velocity must have a finite square, got {w}")));
++                }
++                let a = angular_acceleration.map(|a| finite("angular acceleration", a)).transpose()?.unwrap_or(0.0);
++                if w == 0.0 && a == 0.0 {
++                    return Err(Error::Invalid("a centrifugal load needs a non-zero angular velocity or angular acceleration".into()));
+                 }
+                 for c in point.iter().chain(axis) {
+                     finite("centrifugal axis", *c)?;
+@@ -724,5 +757,16 @@ mod tests {
+         // An old file's loads read as before.
+         let old = read(json!({"type": "pressure", "set": "s", "magnitude": 2})).unwrap();
+         assert_eq!(old, Load::Pressure { set: "s".into(), magnitude: 2.0 });
++        let spin = read(json!({"type": "centrifugal", "angular_velocity": 10, "point": [0, 0, 0], "axis": [0, 0, 1]})).unwrap();
++        assert_eq!(spin, Load::Centrifugal { angular_velocity: 10.0, angular_acceleration: None, point: [0.0; 3], axis: [0.0, 0.0, 1.0], set: None });
++        let json = serde_json::to_value(&spin).unwrap();
++        assert!(json.get("angular_acceleration").is_none());
++        let euler =
++            Load::Centrifugal { angular_velocity: 0.0, angular_acceleration: Some(4.0), point: [1.0, 2.0, 0.0], axis: [0.0, 0.0, 2.0], set: None };
++        assert!(euler.validate().is_ok());
++        let pure_euler = read(json!({"type": "centrifugal", "angular_acceleration": 4.0, "point": [1, 2, 0], "axis": [0, 0, 2]})).unwrap();
++        assert_eq!(pure_euler, euler);
++        assert_eq!(rotational_acceleration(0.0, 4.0, [1.0, 2.0, 0.0], [0.0, 0.0, 2.0], [3.0, 2.0, 5.0]), [0.0, -8.0, 0.0]);
++        assert_eq!(rotational_vectors(3.0, 4.0, [0.0, 0.0, 2.0]), ([0.0, 0.0, 3.0], [0.0, 0.0, 4.0]));
+     }
+ }
+diff --git a/crates/model/src/units/display.rs b/crates/model/src/units/display.rs
+index dfebbe7497..a9df884243 100644
+--- a/crates/model/src/units/display.rs
++++ b/crates/model/src/units/display.rs
+@@ -58,6 +58,7 @@ const TABLE: &[Row] = {
+         (Q::Time, ["s", "s", "ms", "ms", "s"]),
+         (Q::Frequency, ["Hz", "Hz", "kHz", "kHz", "Hz"]),
+         (Q::AngularVelocity, ["rad/s", "rad/s", "rad/ms", "rad/ms", "rad/s"]),
++        (Q::AngularAcceleration, ["rad/s²", "rad/s²", "rad/ms²", "rad/ms²", "rad/s²"]),
+         (Q::StrainRate, ["1/s", "1/s", "1/ms", "1/ms", "1/s"]),
+         (Q::Eigenvalue, ["1/s²", "1/s²", "1/ms²", "1/ms²", "1/s²"]),
+         (Q::Velocity, ["m/s", "mm/s", "mm/ms", "mm/ms", "in/s"]),
+diff --git a/crates/model/src/units/quantity.rs b/crates/model/src/units/quantity.rs
+index 173563d683..1cc176cf29 100644
+--- a/crates/model/src/units/quantity.rs
++++ b/crates/model/src/units/quantity.rs
+@@ -63,6 +63,7 @@ quantities! {
+     Time = "time", d(0, 0, 1, 0), "s";
+     Frequency = "frequency", d(0, 0, -1, 0), "Hz";
+     AngularVelocity = "angular_velocity", d(0, 0, -1, 0), "rad/s";
++    AngularAcceleration = "angular_acceleration", d(0, 0, -2, 0), "rad/s²";
+     StrainRate = "strain_rate", d(0, 0, -1, 0), "1/s";
+     Eigenvalue = "eigenvalue", d(0, 0, -2, 0), "1/s²";
+     Velocity = "velocity", d(1, 0, -1, 0), "m/s";
+@@ -142,7 +143,10 @@ impl Quantity {
+     /// torsional spring): its units name the angle (`rad`, `deg`, `°`, `rpm`), and other
+     /// quantities' units never do.
+     pub fn is_angular(self) -> bool {
+-        matches!(self, Quantity::Angle | Quantity::AngularVelocity | Quantity::RotationalStiffness | Quantity::RotationalDamping)
++        matches!(
++            self,
++            Quantity::Angle | Quantity::AngularVelocity | Quantity::AngularAcceleration | Quantity::RotationalStiffness | Quantity::RotationalDamping
++        )
+     }
+ 
+     fn check(self, unit: &Unit) -> Result<(), UnitError> {
+diff --git a/crates/model/tests/definition.rs b/crates/model/tests/definition.rs
+index 9fc8ba63cd..73d81d7b7d 100644
+--- a/crates/model/tests/definition.rs
++++ b/crates/model/tests/definition.rs
+@@ -598,7 +598,8 @@ fn two_dimensional_models_resolve_edges_and_check_their_rules() {
+     let area = m.geometry_tag(&GeometryRef::face("Plate", "area").unwrap()).unwrap();
+     m.tag_element(1, area).unwrap();
+     m.add_load("lift", Load::Force { target: Target::Set("right".into()), vector: [0.0, 0.0, 1.0], distribution: Distribution::Total }).unwrap();
+-    m.add_load("spin", Load::Centrifugal { angular_velocity: 10.0, point: [0.0; 3], axis: [0.0, 1.0, 0.0], set: None }).unwrap();
++    m.add_load("spin", Load::Centrifugal { angular_velocity: 10.0, angular_acceleration: None, point: [0.0; 3], axis: [0.0, 1.0, 0.0], set: None })
++        .unwrap();
+     let e = errors(&m);
+     assert!(e.iter().any(|e| e.contains("off the XY plane")), "{e:#?}");
+     assert!(e.iter().any(|e| e.contains("clockwise")), "{e:#?}");
+@@ -652,13 +653,32 @@ fn two_dimensional_models_resolve_edges_and_check_their_rules() {
+     assert_eq!(serde_json::from_str::<Model>(&json).unwrap(), m);
+     // Hostile centrifugal loads.
+     for bad in [
+-        Load::Centrifugal { angular_velocity: 0.0, point: [0.0; 3], axis: [0.0, 1.0, 0.0], set: None },
+-        Load::Centrifugal { angular_velocity: 1e200, point: [0.0; 3], axis: [0.0, 1.0, 0.0], set: None },
+-        Load::Centrifugal { angular_velocity: 1.0, point: [f64::NAN, 0.0, 0.0], axis: [0.0, 1.0, 0.0], set: None },
+-        Load::Centrifugal { angular_velocity: 1.0, point: [0.0; 3], axis: [0.0; 3], set: None },
++        Load::Centrifugal { angular_velocity: 0.0, angular_acceleration: None, point: [0.0; 3], axis: [0.0, 1.0, 0.0], set: None },
++        Load::Centrifugal { angular_velocity: 0.0, angular_acceleration: Some(0.0), point: [0.0; 3], axis: [0.0, 1.0, 0.0], set: None },
++        Load::Centrifugal { angular_velocity: 1.0, angular_acceleration: Some(f64::NAN), point: [0.0; 3], axis: [0.0, 1.0, 0.0], set: None },
++        Load::Centrifugal { angular_velocity: 1e200, angular_acceleration: None, point: [0.0; 3], axis: [0.0, 1.0, 0.0], set: None },
++        Load::Centrifugal { angular_velocity: 1.0, angular_acceleration: None, point: [f64::NAN, 0.0, 0.0], axis: [0.0, 1.0, 0.0], set: None },
++        Load::Centrifugal { angular_velocity: 1.0, angular_acceleration: None, point: [0.0; 3], axis: [0.0; 3], set: None },
+     ] {
+         assert!(m.add_load("hostile", bad.clone()).is_err(), "{bad:?}");
+     }
++    // Axisymmetric models need twist for angular acceleration.
++    let mut no_twist = plate(SectionKind::Axisymmetric { twist: false }, 0.0);
++    no_twist
++        .add_load(
++            "euler",
++            Load::Centrifugal { angular_velocity: 0.0, angular_acceleration: Some(5.0), point: [0.0; 3], axis: [0.0, 1.0, 0.0], set: None },
++        )
++        .unwrap();
++    assert!(errors(&no_twist).iter().any(|e| e.contains("twisted section")), "{:#?}", errors(&no_twist));
++    let mut with_twist = plate(SectionKind::Axisymmetric { twist: true }, 0.0);
++    with_twist
++        .add_load(
++            "euler",
++            Load::Centrifugal { angular_velocity: 0.0, angular_acceleration: Some(5.0), point: [0.0; 3], axis: [0.0, 1.0, 0.0], set: None },
++        )
++        .unwrap();
++    assert!(errors(&with_twist).is_empty(), "{:#?}", errors(&with_twist));
+ }
+ 
+ #[test]
+diff --git a/crates/model/tests/units.rs b/crates/model/tests/units.rs
+index 4aa04ef2a4..ffd0839937 100644
+--- a/crates/model/tests/units.rs
++++ b/crates/model/tests/units.rs
+@@ -164,6 +164,9 @@ fn angles_and_ratios_are_kept_apart() {
+     assert!(close(Q::AngularVelocity.parse("60 rpm", &mm).unwrap(), std::f64::consts::TAU));
+     assert!(close(Q::AngularVelocity.parse("180 deg/s", &mm).unwrap(), std::f64::consts::PI));
+     assert!(matches!(Q::AngularVelocity.parse("1 Hz", &mm), Err(UnitError::WrongKind { .. })));
++    assert!(close(Q::AngularAcceleration.parse("180 deg/s²", &mm).unwrap(), std::f64::consts::PI));
++    assert!(close(Q::AngularAcceleration.parse("1 rad/ms²", &mm).unwrap(), 1e6));
++    assert!(matches!(Q::AngularAcceleration.parse("1 1/s²", &mm), Err(UnitError::WrongKind { .. })));
+     assert!(matches!(Q::Frequency.parse("1 rad/s", &mm), Err(UnitError::WrongKind { .. })));
+     assert!(close(Q::RotationalStiffness.parse("2 N·m/rad", &mm).unwrap(), 2.0));
+     assert!(close(Q::RotationalStiffness.parse("2", &mm).unwrap(), 2e-3)); // N·mm/rad
+diff --git a/crates/solver/src/analysis.rs b/crates/solver/src/analysis.rs
+index e2b29a09f3..9b0826973b 100644
+--- a/crates/solver/src/analysis.rs
++++ b/crates/solver/src/analysis.rs
+@@ -21,7 +21,7 @@ use crate::ldlt::{Kind, Symmetric};
+ use crate::sparse::{Csr, ElementMatrix, NodeGraph, Scatter};
+ use crate::system::{
+     InitialState, Mesh, StructuralKernel, add_thermal_loads, inelastic_warnings, kind_block, kind_spread, loads, pipe_pressures, prescribed,
+-    structural_body_forces, temperature_loads, translation_block,
++    structural_body_forces, structural_spin_loads, temperature_loads, translation_block,
+ };
+ use crate::{Error, Limits, Result};
+ 
+@@ -759,19 +759,30 @@ pub(crate) fn static_on(setup: &Setup<'_>, limits: &Limits) -> Result<StaticResu
+     elements.sort_by_key(|e| e.label);
+     let (mut shells, mut beams) = (Vec::new(), Vec::new());
+     let per_volume = structural_body_forces(model, resolved, mesh, step)?;
++    let spins = structural_spin_loads(model, resolved, mesh, step)?;
+     let pressures = pipe_pressures(model, resolved, mesh, step)?;
+     let structural = mesh.structural_kinds();
+-    for ((s, body), pressure) in mesh.structural.iter().zip(&per_volume).zip(&pressures) {
++    for (((s, body), elem_spins), pressure) in mesh.structural.iter().zip(&per_volume).zip(&spins).zip(&pressures) {
+         let at = |err| Error::element(s.label, err);
+         let dofs =
+             mesh.layout.element_dofs(&s.nodes, structural).ok_or_else(|| Error::Internal(format!("element {} degrees of freedom", s.label)))?;
+         let own: Vec<f64> = dofs.iter().map(|d| u.get(*d).copied().unwrap_or(0.0)).collect();
+         let ue = kind_spread(&own, s.nodes.len(), DofSet::STRUCTURAL, structural);
++        let body_at = |x: [f64; 3]| {
++            let mut b = *body;
++            for &(rho, w, alpha, point, axis) in elem_spins {
++                let a = fieldcraft_model::rotational_acceleration(w, alpha, point, axis, x);
++                for k in 0..3 {
++                    b[k] += rho * a[k];
++                }
++            }
++            b
++        };
+         let stress = match s.kernel()? {
+             StructuralKernel::Shell(shell) => shell.stresses(&ue).map_err(at)?,
+             StructuralKernel::AxiShell(shell) => shell.stresses(&ue).map_err(at)?,
+             StructuralKernel::Beam(beam) => {
+-                let forces = beam.forces(&ue, *body, *pressure).map_err(at)?;
++                let forces = beam.forces_field(&ue, body_at, *pressure).map_err(at)?;
+                 let pipe = pressure.map(|p| beam.pipe_stress(&forces, p)).transpose().map_err(at)?;
+                 beams.push(BeamResult { label: s.label, kind: s.kind, forces, pipe });
+                 continue;
+@@ -780,7 +791,7 @@ pub(crate) fn static_on(setup: &Setup<'_>, limits: &Limits) -> Result<StaticResu
+                 if pressure.is_some() {
+                     return Err(Error::NotSupported(format!("a pipe pressure on the three-node beam {}", s.label)));
+                 }
+-                let forces = beam.forces(&ue, *body).map_err(at)?;
++                let forces = beam.forces_field(&ue, body_at).map_err(at)?;
+                 beams.push(BeamResult { label: s.label, kind: s.kind, forces, pipe: None });
+                 continue;
+             }
+diff --git a/crates/solver/src/discrete.rs b/crates/solver/src/discrete.rs
+index 31bfd4946d..9a08a7874c 100644
+--- a/crates/solver/src/discrete.rs
++++ b/crates/solver/src/discrete.rs
+@@ -28,6 +28,7 @@ use crate::{Error, Result};
+ #[derive(Debug, Clone, PartialEq)]
+ pub struct MassAt {
+     pub name: String,
++    pub xyz: [f64; 3],
+     /// Translations along X, Y, Z: (degree of freedom, mass).
+     pub translations: Vec<(usize, f64)>,
+     /// The rotations (axis 0–2, degree of freedom) and the inertia tensor on their axes (empty
+@@ -146,7 +147,9 @@ impl Discrete {
+             } else {
+                 Vec::new()
+             };
+-            out.masses.push(MassAt { name: m.name.clone(), translations, rotations, inertia });
++            let xyz =
++                label_xyz(mesh, m.node).ok_or_else(|| Error::Invalid(format!("point mass `{}`: node {} has no coordinates", m.name, m.node)))?;
++            out.masses.push(MassAt { name: m.name.clone(), xyz, translations, rotations, inertia });
+         }
+         for s in &resolved.springs {
+             let mut terms = ends(mesh, s, s.first, -1.0)?;
+@@ -328,4 +331,63 @@ impl Discrete {
+             }
+         }
+     }
++
++    /// Rotational loads on the point masses and rotary inertias: m_d (ω² r⊥ − α × (x − p))_d on
++    /// each translation and (−I α − ω × (I ω))_d on each rotation.
++    pub fn add_rotational(&self, f: &mut [f64], angular_velocity: f64, angular_acceleration: f64, point: [f64; 3], axis: [f64; 3], mesh: &Mesh) {
++        let (omega, alpha) = fieldcraft_model::rotational_vectors(angular_velocity, angular_acceleration, axis);
++        for p in &self.masses {
++            let accel = fieldcraft_model::rotational_acceleration(angular_velocity, angular_acceleration, point, axis, p.xyz);
++            for (dof, m) in &p.translations {
++                if let (Some(x), Some(a)) = (f.get_mut(*dof), mesh.kind(*dof).and_then(DofKind::direction).and_then(|d| accel.get(d))) {
++                    *x += m * a;
++                }
++            }
++            if !p.rotations.is_empty() {
++                let i_alpha: [f64; 3] = std::array::from_fn(|r| (0..3).map(|c| p.inertia[r][c] * alpha[c]).sum());
++                let i_omega: [f64; 3] = std::array::from_fn(|r| (0..3).map(|c| p.inertia[r][c] * omega[c]).sum());
++                let gyro = [
++                    omega[1] * i_omega[2] - omega[2] * i_omega[1],
++                    omega[2] * i_omega[0] - omega[0] * i_omega[2],
++                    omega[0] * i_omega[1] - omega[1] * i_omega[0],
++                ];
++                for &(axis_idx, dof) in &p.rotations {
++                    if let (Some(x), Some(ia), Some(c)) = (f.get_mut(dof), i_alpha.get(axis_idx), gyro.get(axis_idx)) {
++                        *x += -ia - c;
++                    }
++                }
++            }
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use fieldcraft_fem::DofLayout;
++    use fieldcraft_model::{Resolved, ResolvedMass};
++
++    use super::*;
++
++    #[test]
++    fn point_mass_without_node_coordinates_is_refused() {
++        let mesh = Mesh {
++            labels: vec![1],
++            xyz: vec![],
++            elements: vec![],
++            points: vec![],
++            layout: DofLayout::uniform([1], crate::system::translation_kinds(false, false)),
++            theory: None,
++            twist: false,
++            trusses: vec![],
++            structural: vec![],
++            warnings: vec![],
++            discrete: Discrete::default(),
++            generalized: vec![],
++            coordinate_scale: 1.0,
++        };
++        let resolved =
++            Resolved { masses: vec![ResolvedMass { name: "tip".into(), node: 1, mass: [1.0; 3], inertia: [0.0; 6] }], ..Resolved::default() };
++        let err = Discrete::new(&mesh, &resolved).unwrap_err().to_string();
++        assert!(err.contains("point mass `tip`") && err.contains("node 1") && err.contains("coordinates"), "{err}");
++    }
+ }
+diff --git a/crates/solver/src/system.rs b/crates/solver/src/system.rs
+index 24961cf9c2..c342075cdd 100644
+--- a/crates/solver/src/system.rs
++++ b/crates/solver/src/system.rs
+@@ -30,7 +30,7 @@ use std::collections::{BTreeMap, BTreeSet};
+ use std::sync::Arc;
+ 
+ use fieldcraft_model::{
+-    Elastic, ElementKind, Hyperelastic, Integration, Load, Model, Resolved, SectionKind, Step, Target, centrifugal_acceleration, step_temperatures,
++    Elastic, ElementKind, Hyperelastic, Integration, Load, Model, Resolved, SectionKind, Step, Target, rotational_acceleration, step_temperatures,
+ };
+ 
+ use crate::analysis::MassKind;
+@@ -112,16 +112,16 @@ impl Kernel<'_> {
+         match self {
+             Kernel::Solid(s) => s.body_force(b),
+             Kernel::Plane(p) => Ok(p.body_force_field(|_| b)?.into_iter().map(|v| [v[0], v[1], 0.0]).collect()),
+-            Kernel::Twist(t) => Ok(t.plane().body_force_field(|_| b)?.into_iter().map(|v| [v[0], v[1], 0.0]).collect()),
++            Kernel::Twist(t) => t.body_force(b),
+         }
+     }
+ 
+-    /// Consistent nodal forces of a force per volume b(x), as 3-vectors (Z zero for 2D).
++    /// Consistent nodal forces of a force per volume b(x), as 3-vectors (Z zero for 2D without twist).
+     pub fn body_force_field(&self, b: impl Fn([f64; 3]) -> [f64; 3]) -> fieldcraft_fem::Result<Vec<[f64; 3]>> {
+         match self {
+             Kernel::Solid(s) => s.body_force_field(b),
+             Kernel::Plane(p) => Ok(p.body_force_field(b)?.into_iter().map(|v| [v[0], v[1], 0.0]).collect()),
+-            Kernel::Twist(t) => Ok(t.plane().body_force_field(b)?.into_iter().map(|v| [v[0], v[1], 0.0]).collect()),
++            Kernel::Twist(t) => t.body_force_field(b),
+         }
+     }
+ 
+@@ -466,11 +466,16 @@ impl StructuralKernel {
+ 
+     /// Consistent nodal forces and moments of a uniform force per volume, six per node.
+     pub fn body_force(&self, b: [f64; 3]) -> fieldcraft_fem::Result<Vec<f64>> {
++        self.body_force_field(|_| b)
++    }
++
++    /// Consistent nodal forces and moments of a spatially varying force per volume `b(x)`, six per node.
++    pub fn body_force_field(&self, b: impl Fn([f64; 3]) -> [f64; 3]) -> fieldcraft_fem::Result<Vec<f64>> {
+         match self {
+-            StructuralKernel::Shell(s) => s.body_force(b),
+-            StructuralKernel::Beam(beam) => Ok(beam.body_force(b)),
+-            StructuralKernel::AxiShell(a) => a.body_force(b),
+-            StructuralKernel::Beam3(beam) => Ok(beam.body_force(b)),
++            StructuralKernel::Shell(s) => s.body_force_field(b),
++            StructuralKernel::Beam(beam) => Ok(beam.body_force_field(b)),
++            StructuralKernel::AxiShell(a) => a.body_force_field(b),
++            StructuralKernel::Beam3(beam) => Ok(beam.body_force_field(b)),
+         }
+     }
+ }
+@@ -1268,30 +1273,47 @@ pub fn loads(model: &Model, resolved: &Resolved, mesh: &Mesh, step: &Step, activ
+                     add_structural(&mut f, mesh, e, &forces)?;
+                 }
+             }
+-            Load::Centrifugal { angular_velocity, point, axis, set } => {
+-                let chosen: Option<&[u32]> = set.as_ref().map(|s| resolved.sets.get(s).map(|r| r.elements.as_slice()).unwrap_or_default());
+-                if let Some(t) = mesh.trusses.iter().find(|t| chosen.is_none_or(|c| c.binary_search(&t.label).is_ok())) {
+-                    return Err(Error::NotSupported(format!("centrifugal loads on trusses (load `{name}`, element {})", t.label)));
+-                }
+-                if let Some(e) = mesh.structural.iter().find(|e| chosen.is_none_or(|c| c.binary_search(&e.label).is_ok())) {
+-                    return Err(Error::NotSupported(format!("centrifugal loads on shells and beams (load `{name}`, element {})", e.label)));
+-                }
+-                if set.is_none() && !mesh.discrete.masses.is_empty() {
+-                    return Err(Error::NotSupported(format!("centrifugal loads on point masses (load `{name}`)")));
++            Load::Centrifugal { angular_velocity, angular_acceleration, point, axis, set } => {
++                let alpha = angular_acceleration.unwrap_or(0.0);
++                if mesh.theory == Some(Theory::Axisymmetric) && !mesh.twist && alpha != 0.0 {
++                    return Err(Error::NotSupported(format!(
++                        "angular acceleration on a centrifugal load in an axisymmetric model without twist (load `{name}`)"
++                    )));
+                 }
++                let chosen: Option<&[u32]> = set.as_ref().map(|s| resolved.sets.get(s).map(|r| r.elements.as_slice()).unwrap_or_default());
++                let field = |rho: f64| move |x: [f64; 3]| rotational_acceleration(*angular_velocity, alpha, *point, *axis, x).map(|a| rho * a);
+                 for e in &mesh.elements {
+                     if chosen.is_some_and(|c| c.binary_search(&e.label).is_err()) {
+                         continue;
+                     }
+                     let rho = e.density.ok_or_else(|| Error::Invalid(format!("load `{name}`: element {} has no density", e.label)))?;
+-                    let forces = e
+-                        .kernel()?
+-                        .body_force_field(|x| centrifugal_acceleration(*angular_velocity, *point, *axis, x).map(|a| rho * a))
+-                        .map_err(|err| Error::element(e.label, err))?;
++                    let forces = e.kernel()?.body_force_field(field(rho)).map_err(|err| Error::element(e.label, err))?;
+                     for (node, v) in e.nodes.iter().zip(forces) {
+                         add(&mut f, &translations(mesh, *node)?, v);
+                     }
+                 }
++                for t in &mesh.trusses {
++                    if chosen.is_some_and(|c| c.binary_search(&t.label).is_err()) {
++                        continue;
++                    }
++                    let rho = t.density.ok_or_else(|| Error::Invalid(format!("load `{name}`: element {} has no density", t.label)))?;
++                    let forces = t.truss()?.body_force_field(field(rho), t.area).map_err(|err| Error::element(t.label, err))?;
++                    for (node, v) in t.nodes.iter().zip(forces) {
++                        add(&mut f, &translations(mesh, *node)?, v);
++                    }
++                }
++                for e in &mesh.structural {
++                    if chosen.is_some_and(|c| c.binary_search(&e.label).is_err()) {
++                        continue;
++                    }
++                    let rho = e.density.ok_or_else(|| Error::Invalid(format!("load `{name}`: element {} has no density", e.label)))?;
++                    let forces = e.kernel()?.body_force_field(field(rho)).map_err(|err| Error::element(e.label, err))?;
++                    add_structural(&mut f, mesh, e, &forces)?;
++                }
++                // Point masses and rotary inertias take rotational loads on the whole model.
++                if set.is_none() {
++                    mesh.discrete.add_rotational(&mut f, *angular_velocity, alpha, *point, *axis, mesh);
++                }
+             }
+         }
+     }
+@@ -1494,6 +1516,27 @@ pub fn structural_body_forces(model: &Model, resolved: &Resolved, mesh: &Mesh, s
+     Ok(out)
+ }
+ 
++/// Active rotational load terms `(rho, angular_velocity, angular_acceleration, point, axis)` per
++/// shell and beam element ([`Mesh::structural`] order): beam end forces subtract them alongside
++/// the uniform body forces.
++pub fn structural_spin_loads(model: &Model, resolved: &Resolved, mesh: &Mesh, step: &Step) -> Result<Vec<Vec<(f64, f64, f64, [f64; 3], [f64; 3])>>> {
++    let mut out = vec![Vec::new(); mesh.structural.len()];
++    for name in &step.loads {
++        let load = model.load(name).ok_or_else(|| Error::Invalid(format!("load `{name}` is missing")))?;
++        let Load::Centrifugal { angular_velocity, angular_acceleration, point, axis, set } = load else { continue };
++        let alpha = angular_acceleration.unwrap_or(0.0);
++        let chosen: Option<&[u32]> = set.as_ref().map(|s| resolved.sets.get(s).map(|r| r.elements.as_slice()).unwrap_or_default());
++        for (e, spins) in mesh.structural.iter().zip(out.iter_mut()) {
++            if chosen.is_some_and(|c| c.binary_search(&e.label).is_err()) {
++                continue;
++            }
++            let rho = e.density.ok_or_else(|| Error::Invalid(format!("load `{name}`: element {} has no density", e.label)))?;
++            spins.push((rho, *angular_velocity, alpha, *point, *axis));
++        }
++    }
++    Ok(out)
++}
++
+ /// The pressures a step's pipe pressures put inside and around each shell and beam element
+ /// ([`Mesh::structural`] order; `None` where none acts): a pipe's wall force and stresses are
+ /// recovered with them.
+diff --git a/crates/solver/tests/cyclic.rs b/crates/solver/tests/cyclic.rs
+index ccf229b8ff..fe744a6bfc 100644
+--- a/crates/solver/tests/cyclic.rs
++++ b/crates/solver/tests/cyclic.rs
+@@ -183,7 +183,7 @@ fn matches_whole(what: &str, sector: &Model) -> StaticResult {
+ }
+ 
+ fn loaded(g: &mut Grid) {
+-    g.load("spin", Load::Centrifugal { angular_velocity: 3.0, point: ORIGIN, axis: AXIS, set: None });
++    g.load("spin", Load::Centrifugal { angular_velocity: 3.0, angular_acceleration: None, point: ORIGIN, axis: AXIS, set: None });
+     g.face_set("side", |q| near(q[2], 1.0));
+     g.load("press", Load::Pressure { set: "side".into(), magnitude: 2.0 });
+     g.node_set("tip", |q| near(q[0], 1.0) && q[1] > 0.3 && q[1] < 0.7);
+@@ -593,7 +593,7 @@ fn refused(what: &str, change: impl FnOnce(&mut Grid), words: &[&str]) {
+ fn what_does_not_repeat_is_refused_by_name() {
+     let off = "same in every sector";
+     refused("gravity", |g| g.load("g", Load::Gravity { acceleration: [0.0, 0.0, -9.81], set: None }), &["load `g`", off]);
+-    let spin = |point, axis| Load::Centrifugal { angular_velocity: 1.0, point, axis, set: None };
++    let spin = |point, axis| Load::Centrifugal { angular_velocity: 1.0, angular_acceleration: None, point, axis, set: None };
+     refused("another axis", |g| g.load("w", spin(ORIGIN, [0.0, 0.0, 1.0])), &["load `w`", off]);
+     refused("an axis beside it", |g| g.load("w", spin([0.0; 3], AXIS)), &["load `w`", off]);
+     let traction = |vector| Load::Traction { set: "top".into(), vector };
+diff --git a/crates/solver/tests/nonlinear.rs b/crates/solver/tests/nonlinear.rs
+index 82b005269f..ee18b2115c 100644
+--- a/crates/solver/tests/nonlinear.rs
++++ b/crates/solver/tests/nonlinear.rs
+@@ -491,7 +491,7 @@ fn nonlinear_steps_fail_cleanly() {
+     hy.load("p", Load::Pressure { set: "end".into(), magnitude: 1.0 });
+     let err = solve_nonlinear(&hy.model, None, &Limits::default()).unwrap_err().to_string();
+     assert!(err.contains("hybrid elements of a St Venant–Kirchhoff material"), "{err}");
+-    hy.load("spin", Load::Centrifugal { angular_velocity: 10.0, point: [0.0; 3], axis: [0.0, 0.0, 1.0], set: None });
++    hy.load("spin", Load::Centrifugal { angular_velocity: 10.0, angular_acceleration: None, point: [0.0; 3], axis: [0.0, 0.0, 1.0], set: None });
+     neo_hookean(&mut hy, 100.0, 0.3);
+     let mut m = hy.model.material("Mat").unwrap().clone();
+     m.density = Some(1.0);
+diff --git a/crates/solver/tests/one_d.rs b/crates/solver/tests/one_d.rs
+index 325456fdd4..3ca07093d6 100644
+--- a/crates/solver/tests/one_d.rs
++++ b/crates/solver/tests/one_d.rs
+@@ -663,3 +663,83 @@ fn plane_truss_stiffens_a_plane_stress_plate() {
+         assert_eq!(r.stats.dofs, 2 * b.m.nodes().len(), "two unknowns per node in a 2D model");
+     }
+ }
++
++/// Truss pinned on the rotation axis spinning at ω, with and without a tip point mass: axial force
++/// ½ ρ A ω² (L² − x²) + m ω² L and tip displacement ρ ω² L³ / (3 E) + m ω² L² / (E A).
++#[test]
++fn spinning_truss_and_tip_mass_match_closed_form() {
++    let (l, area, young, rho, omega, tip_mass) = (8.0f64, 0.5, 200e3, 7.8e-9, 80.0, 2.5e-5);
++    for (kind, elems) in [(ElementKind::Rod2, 4usize), (ElementKind::Rod3, 2usize)] {
++        let mid = kind == ElementKind::Rod3;
++        for with_mass in [false, true] {
++            let mut b = Build::statics();
++            let steps = if mid { 2 * elems } else { elems };
++            for i in 0..=steps {
++                b.node(i as u32 + 1, [l * (i as f64) / (steps as f64), 0.0, 0.0]);
++            }
++            let mut members = Vec::new();
++            for e in 0..elems {
++                let nodes = if mid { vec![(2 * e + 1) as u32, (2 * e + 3) as u32, (2 * e + 2) as u32] } else { vec![(e + 1) as u32, (e + 2) as u32] };
++                members.push((e as u32 + 1, nodes));
++            }
++            b.members("bar", kind, &members, area, young, Some(rho));
++            let root = b.nodes("root", &[1]);
++            b.fix("root", root);
++            // Restrain transverse Y and Z at intermediate/tip nodes so the bar stays along X without mechanism.
++            let rest: Vec<u32> = (2..=(steps + 1) as u32).collect();
++            let guide = b.nodes("guide", &rest);
++            b.bc("guide", guide, [None, Some(0.0), Some(0.0), None, None, None]);
++            let m_tip = if with_mass { tip_mass } else { 0.0 };
++            let tip_node = (steps + 1) as u32;
++            if with_mass {
++                let tip = b.nodes("tip", &[tip_node]);
++                b.mass("tip", tip, Some(Mass::Isotropic(tip_mass)), None);
++            }
++            b.load(
++                "spin",
++                Load::Centrifugal { angular_velocity: omega, angular_acceleration: None, point: [0.0; 3], axis: [0.0, 0.0, 1.0], set: None },
++            );
++            let r = b.solve();
++            let want_u = rho * omega * omega * l.powi(3) / (3.0 * young) + m_tip * omega * omega * l * l / (young * area);
++            let want_rx = -(0.5 * rho * area * omega * omega * l * l + m_tip * omega * omega * l);
++            let got_u = r.displacement[r.nodes.binary_search(&tip_node).unwrap()][0];
++            let got_rx = r.reaction[r.nodes.binary_search(&1).unwrap()][0];
++            assert!((got_u - want_u).abs() < 1e-11 * want_u, "{kind:?} m={with_mass}: {got_u} vs {want_u}");
++            assert!((got_rx - want_rx).abs() < 1e-11 * want_rx.abs(), "{kind:?} m={with_mass}: {got_rx} vs {want_rx}");
++            // Member axial force: constant over `[0, h]` for linear rod2 (L² projection ½ ρ A ω² (L² − h²/3)),
++            // linear (L² projection of ½ ρ A ω² (L² − x²) onto P₁([0, h]): ½ ρ A ω² (L² − h x + h²/6))
++            // at the first Gauss point for quadratic rod3.
++            let forces = member_forces(&b.m, &r, |_| area);
++            let elem_len = l / (elems as f64);
++            let want_n = if mid {
++                let x_gp = elem_len * 0.5 * (1.0 - (3.0f64 / 5.0).sqrt());
++                0.5 * rho * area * omega * omega * (l * l - (elem_len * x_gp - elem_len * elem_len / 6.0)) + m_tip * omega * omega * l
++            } else {
++                0.5 * rho * area * omega * omega * (l * l - elem_len * elem_len / 3.0) + m_tip * omega * omega * l
++            };
++            assert!((forces[0].1 - want_n).abs() < 1e-10 * want_n, "{kind:?}: {} vs {want_n}", forces[0].1);
++        }
++    }
++}
++
++/// Rotary inertia carries −I α − ω × (I ω) (Euler and unbalance couples) at a reference point.
++#[test]
++fn rotary_inertia_carries_euler_and_unbalance_couples() {
++    let mut b = Build::statics();
++    b.m.add_reference_point("RP", ReferencePoint { xyz: [0.0; 3], label: 0 }).unwrap();
++    let rp = Target::ReferencePoint("RP".into());
++    b.bc("hold_u", rp.clone(), [Some(0.0), Some(0.0), Some(0.0), None, None, None]);
++    // Symmetric positive definite inertia with I_xz = -4 (H = J ω).
++    b.mass("inertia", rp.clone(), None, Some([10.0, 20.0, 30.0, 0.0, -4.0, 0.0]));
++    let k = 1.0e4;
++    for d in [4u8, 5, 6] {
++        b.spring(&format!("rot{d}"), rp.clone(), None, Direction::Dof(d), k);
++    }
++    b.load("spin", Load::Centrifugal { angular_velocity: 5.0, angular_acceleration: Some(3.0), point: [0.0; 3], axis: [0.0, 0.0, 1.0], set: None });
++    let r = b.solve();
++    let u = r.reference_points[0].displacement;
++    // Load: −I α = [12, 0, −90]; −ω × (I ω) = [0, 100, 0] -> [12, 100, −90].
++    for (got, want) in [u[3], u[4], u[5]].into_iter().zip([12.0 / k, 100.0 / k, -90.0 / k]) {
++        assert!((got - want).abs() < 1e-13, "{got} vs {want}");
++    }
++}
+diff --git a/crates/solver/tests/plane.rs b/crates/solver/tests/plane.rs
+index f322014228..26357ba6b8 100644
+--- a/crates/solver/tests/plane.rs
++++ b/crates/solver/tests/plane.rs
+@@ -470,7 +470,7 @@ fn rotating_solid_disc_and_cylinder() {
+         g.define(SectionKind::PlaneStress { thickness: 0.05 }, young, nu, Some(rho), formulation, Procedure::Static {});
+         g.symmetry("y0", Symmetry::Y, |q| near(q[1], 0.0));
+         g.symmetry("x0", Symmetry::X, |q| near(q[1], 1.0));
+-        g.load("spin", Load::Centrifugal { angular_velocity: w, point: [0.0; 3], axis: [0.0, 0.0, 1.0], set: None });
++        g.load("spin", Load::Centrifugal { angular_velocity: w, angular_acceleration: None, point: [0.0; 3], axis: [0.0, 0.0, 1.0], set: None });
+         let r = g.solve();
+         let mut e: f64 = 0.0;
+         for (label, s) in r.nodes.iter().zip(&r.stress) {
+@@ -493,7 +493,7 @@ fn rotating_solid_disc_and_cylinder() {
+         let mut g = grid([n, 2], kind, |q| [b * q[0], 0.2 * q[1]]);
+         g.define(AXI, young, nu, Some(rho), formulation, Procedure::Static {});
+         g.symmetry("ends", Symmetry::Y, |q| near(q[1], 0.0) || near(q[1], 1.0));
+-        g.load("spin", Load::Centrifugal { angular_velocity: w, point: [0.0; 3], axis: [0.0, 1.0, 0.0], set: None });
++        g.load("spin", Load::Centrifugal { angular_velocity: w, angular_acceleration: None, point: [0.0; 3], axis: [0.0, 1.0, 0.0], set: None });
+         let r = g.solve();
+         let cyl_peak = cylinder(0.0)[0];
+         let mut e: f64 = 0.0;
+@@ -1779,3 +1779,132 @@ fn the_reference_point_is_in_every_frame() {
+         assert!((w - frame.load_factor * (lambda - 1.0) * t).abs() < 1e-12, "{w} at {}", frame.load_factor);
+     }
+ }
++
++/// Hollow disk clamped at inner hub R₀, free at outer radius R, thickness h, under pure angular
++/// acceleration α: hub reaction torque ½ π ρ h (R⁴ − R₀⁴) α, shear stress
++/// τ_rθ(r) = ρ α (R⁴ − r⁴) / (4 r²), and untwisted axisymmetric refusal.
++#[test]
++fn hollow_disk_under_angular_acceleration_matches_closed_form() {
++    let (r0, r_out, h, rho, young, nu, alpha) = (1.0f64, 3.0f64, 0.4, 7.8e-9, 210e3, 0.3, 150.0);
++    let shear = young / (2.0 * (1.0 + nu));
++    let want_torque = 0.5 * PI * rho * h * (r_out.powi(4) - r0.powi(4)) * alpha;
++    let peak_tau = rho * alpha * (r_out.powi(4) - r0.powi(4)) / (4.0 * r0 * r0);
++
++    // 1. Axisymmetric with twist (about Y): exact in the hoop direction.
++    let mut g = grid([24, 1], ElementKind::Quad8, |p| [r0 + (r_out - r0) * p[0], h * p[1]]);
++    g.define(TWIST, young, nu, Some(rho), full(), Procedure::Static {});
++    g.fixed("hub", |p| near(p[0], 0.0));
++    g.load(
++        "euler",
++        Load::Centrifugal { angular_velocity: 0.0, angular_acceleration: Some(alpha), point: [0.0; 3], axis: [0.0, 1.0, 0.0], set: None },
++    );
++    let r = g.solve();
++    let hub = g.nodes_where(|p| near(p[0], 0.0));
++    let torque_y: f64 = hub.iter().map(|l| -g.model.node(*l).unwrap().xyz[0] * r.reaction[r.nodes.binary_search(l).unwrap()][2]).sum();
++    assert!((torque_y - want_torque).abs() < 1e-10 * want_torque, "{torque_y} vs {want_torque}");
++    let exact_u = |rad: f64| (rho * alpha * rad / (8.0 * shear)) * (r_out.powi(4) * (1.0 / (r0 * r0) - 1.0 / (rad * rad)) + r0 * r0 - rad * rad);
++    let u_max = exact_u(r_out);
++    let mut max_eu = 0.0f64;
++    for (l, u) in r.nodes.iter().zip(&r.displacement) {
++        let x = g.model.node(*l).unwrap().xyz[0];
++        max_eu = max_eu.max((u[2] - exact_u(x)).abs() / u_max);
++    }
++    assert!(max_eu < 1e-4, "twist hoop displacement error {max_eu}");
++    let mut max_es = 0.0f64;
++    for el in &r.elements {
++        for p in &el.points {
++            let rad = p.xyz[0];
++            let want_tau = rho * alpha * (r_out.powi(4) - rad.powi(4)) / (4.0 * rad * rad);
++            max_es = max_es.max((p.stress[4] - want_tau).abs() / peak_tau);
++        }
++    }
++    assert!(max_es < 1e-3, "twist shear stress error {max_es}");
++
++    // 2. Axisymmetric without twist refuses non-zero angular acceleration.
++    let mut plain = grid([2, 1], ElementKind::Quad4, |p| [r0 + (r_out - r0) * p[0], h * p[1]]);
++    plain.define(AXI, young, nu, Some(rho), full(), Procedure::Static {});
++    plain.fixed("hub", |p| near(p[0], 0.0));
++    plain.load(
++        "euler",
++        Load::Centrifugal { angular_velocity: 0.0, angular_acceleration: Some(alpha), point: [0.0; 3], axis: [0.0, 1.0, 0.0], set: None },
++    );
++    let err = solve_static(&plain.model, None, &Limits::default()).unwrap_err().to_string();
++    assert!(err.contains("twisted section"), "{err}");
++
++    // 3. Full 2D plane stress annulus (XY plane, axis Z) with 24 × 24 Quad8 elements.
++    let (nt, nr) = (24usize, 24usize);
++    let mut m = Model::default();
++    let ring = |i: usize, j: usize| -> [f64; 3] {
++        let rad = r0 + (r_out - r0) * (i as f64) / (2 * nr) as f64;
++        let th = std::f64::consts::TAU * (j % (2 * nt)) as f64 / (2 * nt) as f64;
++        [rad * th.cos(), rad * th.sin(), 0.0]
++    };
++    let ensure_node = |m: &mut Model, i: usize, j: usize| -> u32 {
++        let jw = j % (2 * nt);
++        let id = (1 + i + (2 * nr + 1) * jw) as u32;
++        if m.node(id).is_none() {
++            m.set_node(id, ring(i, jw)).unwrap();
++        }
++        id
++    };
++    let mut elems = Vec::new();
++    let mut hub_nodes = Vec::new();
++    for it in 0..nt {
++        hub_nodes.push(ensure_node(&mut m, 0, 2 * it));
++        hub_nodes.push(ensure_node(&mut m, 0, 2 * it + 1));
++        for ir in 0..nr {
++            let (i0, j0) = (2 * ir, 2 * it);
++            let nodes = [(i0, j0), (i0 + 2, j0), (i0 + 2, j0 + 2), (i0, j0 + 2), (i0 + 1, j0), (i0 + 2, j0 + 1), (i0 + 1, j0 + 2), (i0, j0 + 1)]
++                .map(|(i, j)| ensure_node(&mut m, i, j))
++                .to_vec();
++            let el = elems.len() as u32 + 1;
++            m.set_element(el, ElementKind::Quad8, nodes).unwrap();
++            elems.push(el);
++        }
++    }
++    m.add_set("all", Set { elements: elems, ..Set::default() }).unwrap();
++    m.add_set("hub", Set { nodes: hub_nodes.clone(), ..Set::default() }).unwrap();
++    m.add_material("Mat", Material { elastic: Some(Elastic::Isotropic { young, poisson: nu }), density: Some(rho), ..Material::default() }).unwrap();
++    m.add_section(
++        "disc",
++        Section {
++            set: "all".into(),
++            material: "Mat".into(),
++            kind: SectionKind::PlaneStress { thickness: h },
++            formulation: full(),
++            reference_point: None,
++        },
++    )
++    .unwrap();
++    m.add_boundary_condition("hub", BoundaryCondition::Fixed { target: Target::Set("hub".into()) }).unwrap();
++    m.add_load(
++        "euler",
++        Load::Centrifugal { angular_velocity: 0.0, angular_acceleration: Some(alpha), point: [0.0; 3], axis: [0.0, 0.0, 1.0], set: None },
++    )
++    .unwrap();
++    let mut step = Step::new("Step", Procedure::Static {});
++    step.boundary_conditions.insert("hub".into());
++    step.loads.insert("euler".into());
++    m.add_step(step, None).unwrap();
++    let rp = solve_static(&m, None, &Limits::default()).unwrap();
++    let torque_z: f64 = hub_nodes
++        .iter()
++        .map(|l| {
++            let x = m.node(*l).unwrap().xyz;
++            let f = rp.reaction[rp.nodes.binary_search(l).unwrap()];
++            x[0] * f[1] - x[1] * f[0]
++        })
++        .sum();
++    assert!((torque_z - want_torque).abs() < 1e-4 * want_torque, "plane stress torque {torque_z} vs {want_torque}");
++    let mut max_ep = 0.0f64;
++    for el in &rp.elements {
++        for p in &el.points {
++            let rad = p.xyz[0].hypot(p.xyz[1]);
++            let (c, s) = (p.xyz[0] / rad, p.xyz[1] / rad);
++            let tau_rt = (p.stress[1] - p.stress[0]) * s * c + p.stress[3] * (c * c - s * s);
++            let want_tau = rho * alpha * (r_out.powi(4) - rad.powi(4)) / (4.0 * rad * rad);
++            max_ep = max_ep.max((tau_rt.abs() - want_tau).abs() / peak_tau);
++        }
++    }
++    assert!(max_ep < 2e-3, "plane stress shear error {max_ep}");
++}
+diff --git a/crates/solver/tests/structural.rs b/crates/solver/tests/structural.rs
+index c7a30a54c7..c68ce3e9f1 100644
+--- a/crates/solver/tests/structural.rs
++++ b/crates/solver/tests/structural.rs
+@@ -1363,3 +1363,153 @@ fn structural_models_that_cannot_be_solved_are_errors() {
+     let err = solve_static(&b.model, None, &Limits::default()).unwrap_err();
+     assert!(err.to_string().contains("rotations"), "{err}");
+ }
++
++/// Hollow shell disk clamped at hub R₀, free at outer radius R, thickness h, under angular
++/// acceleration α: hub torque ½ π ρ h (R⁴ − R₀⁴) α and membrane shear ρ α (R⁴ − r⁴)/(4 r²).
++#[test]
++fn shell_hollow_disk_under_angular_acceleration_matches_closed_form() {
++    let (r0, r_out, h, rho, young, nu, alpha) = (1.0f64, 3.0f64, 0.2, 7.8e-9, 210e3, 0.3, 120.0);
++    let (nt, nr) = (96usize, 8usize);
++    let mut b = Build::new(Elastic::Isotropic { young, poisson: nu }, rho, Procedure::Static {});
++    let node_id = |ir: usize, it: usize| (1 + ir + (nr + 1) * (it % nt)) as u32;
++    for it in 0..nt {
++        let th = std::f64::consts::TAU * (it as f64) / (nt as f64);
++        for ir in 0..=nr {
++            let rad = r0 + (r_out - r0) * (ir as f64) / (nr as f64);
++            b.node(node_id(ir, it), [rad * th.cos(), rad * th.sin(), 0.0]);
++        }
++    }
++    let mut quads = Vec::new();
++    let mut hub = Vec::new();
++    for it in 0..nt {
++        hub.push(node_id(0, it));
++        for ir in 0..nr {
++            quads.push(b.element(ElementKind::Quad4, vec![node_id(ir, it), node_id(ir + 1, it), node_id(ir + 1, it + 1), node_id(ir, it + 1)]));
++        }
++    }
++    b.section("disk", quads, SectionKind::Shell { thickness: h, offset: 0.0, points: 5 });
++    b.hold_nodes("hub", [Some(0.0); 6], hub.clone());
++    b.load(
++        "euler",
++        Load::Centrifugal { angular_velocity: 0.0, angular_acceleration: Some(alpha), point: [0.0; 3], axis: [0.0, 0.0, 1.0], set: None },
++    );
++    let r = b.solve();
++    let want_torque = 0.5 * std::f64::consts::PI * rho * h * (r_out.powi(4) - r0.powi(4)) * alpha;
++    let torque: f64 = hub
++        .iter()
++        .map(|l| {
++            let x = b.model.node(*l).unwrap().xyz;
++            let react = r.reaction[at(&r, *l)];
++            x[0] * react[1] - x[1] * react[0]
++        })
++        .sum();
++    assert!(rel(torque, want_torque) < 5e-3, "shell torque {torque} vs {want_torque}");
++    let peak_tau = rho * alpha * (r_out.powi(4) - r0.powi(4)) / (4.0 * r0 * r0);
++    // Element centroid membrane stress at each radial ring matches ρ α (R⁴ − r⁴)/(4 r²).
++    for ir in 0..nr {
++        let elem_idx = ir;
++        let el = b.model.element(elem_idx as u32 + 1).unwrap();
++        let mid = [0, 1].map(|k| el.nodes.iter().map(|n| b.model.node(*n).unwrap().xyz[k]).sum::<f64>() / 4.0);
++        let rad = mid[0].hypot(mid[1]);
++        let (c, s) = (mid[0] / rad, mid[1] / rad);
++        let st = &r.shells[elem_idx].stress.middle;
++        let avg = [0, 1, 3].map(|k| st.iter().map(|v| v[k]).sum::<f64>() / 4.0);
++        let tau_rt = (avg[1] - avg[0]) * s * c + avg[2] * (c * c - s * s);
++        let want_tau = rho * alpha * (r_out.powi(4) - rad.powi(4)) / (4.0 * rad * rad);
++        assert!((tau_rt.abs() - want_tau).abs() < 2e-2 * peak_tau, "ir={ir}: {} vs {want_tau}", tau_rt.abs());
++    }
++}
++
++/// Spinning beam pinned on the rotation axis at angular velocity ω, with and without a tip point
++/// mass: axial force ½ ρ A ω² (L² − x²) (+ m ω² L) and tip displacement ρ ω² L³ / (3 E) (+ m ω² L² / E A).
++#[test]
++fn spinning_beam_and_tip_mass_match_closed_form() {
++    let (l, young, rho, omega, tip_mass) = (10.0f64, 210e3, 7.8e-9, 100.0, 5.0e-5);
++    let profile = BeamProfile::Rectangle { width: 0.4, height: 0.6 };
++    let area = profile.properties(0.3).area;
++    for (quadratic, elems) in [(false, 4usize), (true, 2usize)] {
++        for with_mass in [false, true] {
++            let mut b = Build::new(Elastic::Isotropic { young, poisson: 0.3 }, rho, Procedure::Static {});
++            let steps = if quadratic { 2 * elems } else { elems };
++            for i in 0..=steps {
++                b.node(i as u32 + 1, [l * (i as f64) / (steps as f64), 0.0, 0.0]);
++            }
++            let mut ids = Vec::new();
++            for e in 0..elems {
++                let nodes =
++                    if quadratic { vec![(2 * e + 1) as u32, (2 * e + 3) as u32, (2 * e + 2) as u32] } else { vec![(e + 1) as u32, (e + 2) as u32] };
++                ids.push(b.element(if quadratic { ElementKind::Beam3 } else { ElementKind::Beam2 }, nodes));
++            }
++            b.section("beam", ids, SectionKind::Beam { profile, orientation: [0.0, 1.0, 0.0] });
++            b.hold_nodes("root", [Some(0.0); 6], vec![1]);
++            let tip_node = (steps + 1) as u32;
++            let m_tip = if with_mass { tip_mass } else { 0.0 };
++            if with_mass {
++                b.model.add_set("tip", Set { nodes: vec![tip_node], ..Set::default() }).unwrap();
++                b.model
++                    .add_mass(
++                        "tip",
++                        PointMass { target: Target::Set("tip".into()), mass: Some(fieldcraft_model::Mass::Isotropic(tip_mass)), inertia: None },
++                    )
++                    .unwrap();
++            }
++            b.load(
++                "spin",
++                Load::Centrifugal { angular_velocity: omega, angular_acceleration: None, point: [0.0; 3], axis: [0.0, 0.0, 1.0], set: None },
++            );
++            let r = b.solve();
++            let want_u = rho * omega * omega * l.powi(3) / (3.0 * young) + m_tip * omega * omega * l * l / (young * area);
++            let want_rx = -(0.5 * rho * area * omega * omega * l * l + m_tip * omega * omega * l);
++            let got_u = r.displacement[at(&r, tip_node)][0];
++            let got_rx = r.reaction[at(&r, 1)][0];
++            assert!(rel(got_u, want_u) < 1e-11, "q={quadratic} m={with_mass}: {got_u} vs {want_u}");
++            assert!(rel(got_rx, want_rx) < 1e-11, "q={quadratic} m={with_mass}: {got_rx} vs {want_rx}");
++            let want_root_n = 0.5 * rho * area * omega * omega * l * l + m_tip * omega * omega * l;
++            let want_end_n = m_tip * omega * omega * l;
++            assert!(rel(r.beams[0].forces.ends[0][0], want_root_n) < 1e-10, "{:?}", r.beams[0].forces.ends);
++            let last_end_n = r.beams.last().unwrap().forces.ends[1][0];
++            if with_mass {
++                assert!(rel(last_end_n, want_end_n) < 1e-10, "{last_end_n} vs {want_end_n}");
++            } else {
++                assert!(last_end_n.abs() < 1e-12 * want_root_n, "{last_end_n}");
++            }
++        }
++    }
++}
++
++/// A shaft clamped at x = 0 under angular acceleration α about its own X axis carries rotary
++/// inertia torque ρ (I_y + I_z) L α at the root and twists by ρ (I_y + I_z) L² α / (2 G J) at the tip.
++#[test]
++fn beam_under_axial_angular_acceleration_twists_by_rotary_inertia() {
++    let (l, young, nu, rho, alpha) = (6.0, 210e3, 0.3, 7.8e-9, 250.0);
++    let profile = BeamProfile::Circle { radius: 0.25 };
++    let prop = profile.properties(nu);
++    let shear = young / (2.0 * (1.0 + nu));
++    let j_p = prop.iy + prop.iz;
++    for (quadratic, elems) in [(false, 4usize), (true, 2usize)] {
++        let mut b = Build::new(Elastic::Isotropic { young, poisson: nu }, rho, Procedure::Static {});
++        let steps = if quadratic { 2 * elems } else { elems };
++        for i in 0..=steps {
++            b.node(i as u32 + 1, [l * (i as f64) / (steps as f64), 0.0, 0.0]);
++        }
++        let mut ids = Vec::new();
++        for e in 0..elems {
++            let nodes =
++                if quadratic { vec![(2 * e + 1) as u32, (2 * e + 3) as u32, (2 * e + 2) as u32] } else { vec![(e + 1) as u32, (e + 2) as u32] };
++            ids.push(b.element(if quadratic { ElementKind::Beam3 } else { ElementKind::Beam2 }, nodes));
++        }
++        b.section("shaft", ids, SectionKind::Beam { profile, orientation: [0.0, 1.0, 0.0] });
++        b.hold_nodes("root", [Some(0.0); 6], vec![1]);
++        b.load(
++            "twist",
++            Load::Centrifugal { angular_velocity: 0.0, angular_acceleration: Some(alpha), point: [0.0; 3], axis: [1.0, 0.0, 0.0], set: None },
++        );
++        let r = b.solve();
++        let tip_node = (steps + 1) as u32;
++        let want_rx_moment = rho * j_p * l * alpha;
++        let want_tip_twist = -rho * j_p * l * l * alpha / (2.0 * shear * prop.torsion);
++        assert!(rel(r.reaction_moment[at(&r, 1)][0], want_rx_moment) < 1e-11, "{:?}", r.reaction_moment[at(&r, 1)]);
++        assert!(rel(r.rotation[at(&r, tip_node)][0], want_tip_twist) < 1e-11, "{:?}", r.rotation[at(&r, tip_node)]);
++        assert!(rel(r.beams[0].forces.ends[0][3], -want_rx_moment) < 1e-11, "{:?}", r.beams[0].forces.ends);
++    }
++}
+diff --git a/docs/manual/structural/linear-static.md b/docs/manual/structural/linear-static.md
+index 8b7c75a2ea..107b63bc42 100644
+--- a/docs/manual/structural/linear-static.md
++++ b/docs/manual/structural/linear-static.md
+@@ -62,7 +62,7 @@ of threads.
+ | `gravity` | `acceleration`, `set` (optional) | ρ a on the set's elements (or the whole model, point masses included) |
+ | `body_force` | `set`, `vector` | force per volume |
+ | `pipe_pressure` | `set`, `internal`, `external` | uniform pressures inside and around the set's pipes (beams with a pipe profile that has a bore): Lamé's wall stresses, and the axial force pair (1 − 2ν) A A_w per element of the closed-end force and the wall's Poisson strain ([Element library](elements.md#pipes-under-pressure)) |
+-| `centrifugal` | `angular_velocity`, `point`, `axis`, `set` (optional) | ρ ω² r away from the axis; solid and 2D elements only |
++| `centrifugal` | `angular_velocity`, `angular_acceleration` (optional), `point`, `axis`, `set` (optional) | rotational body force ρ (ω² r⊥ − α × (x − p)) on solid, 2D (twist required for α in axisymmetric), shell, beam and truss elements, plus rotary inertia −I α − ω × (I ω) on whole-model point masses |
+ | `hydrostatic_pressure` | `set`, `density`, `level`, `gravity` and `up` (optional: from the model's gravity load) | p = ρ g max(0, h₀ − x·n̂) on the set's faces, n̂ the unit up direction and h₀ the free surface's height along it, positive pushing in; consistent nodal forces with the face rule, exact for this linear pressure on faces below the surface (a face the surface crosses is integrated through the kink at its Gauss points); 3D models only |
+ | `bearing_load` | `set`, `origin`, `axis`, `force` | a pressure on the half of the set's cylindrical faces the force points to (φ the angle about the axis from its direction, \|φ\| ≤ 90°), zero on the other half: p₀ cos φ on a set that covers that half symmetrically (a half cylinder, a whole bore, an arc centred on the force), else cos φ (a + b sin φ) with a and b chosen so the discrete nodal forces sum to the force exactly, with no transverse part. When that would need a negative pressure (an arc cut so asymmetrically that the faces cannot carry the force by compression) the load is refused. The force must be normal to the axis, and the faces' nodes within 1 / cos(π/12) − 1 = 3.53 % of their mean radius about it (the faceting of a circle of at least 12 segments per turn; a coarser one is refused with this limit in the message); 3D models only |
+ | `remote_load` | `set`, `point`, `force`, `moment` (each default 0) | a force and moment at a remote point carried to the set's faces (area weights) or nodes (equal weights) as a distributing coupling spreads them: nodal forces whose total force and total moment about the point are the given ones, exactly; a moment is taken by every set whose nodes span a plane or a volume, by a set on one line (the spread s₂ + s₃ across it at most 1e-8 of the along-line spread s₁, from the eigenvalues of Σ w r rᵀ) only about axes normal to the line, and by a single point not at all (the same test a distributing coupling takes for its rotations, which it accepts on a set that spans a plane or a volume and refuses on a line or a point, so the coupling and the load accept the same sets); 3D models only |
+diff --git a/docs/oracle.md b/docs/oracle.md
+index 8678c883cc..0d5ca4fa0a 100644
+--- a/docs/oracle.md
++++ b/docs/oracle.md
+@@ -2,7 +2,7 @@
+ 
+ Generated by `cargo xtask oracle` from [`tests/oracle/`](../tests/oracle/); the policy is [verification.md](verification.md). Every case is our own model, built with FieldCraft commands from the problem's published description, and compared with the reference value its `expected.json` cites, within the stated tolerance and for the stated reason. Accepted results are frozen in each case's `fixture.json`: a later change that moves one beyond its band (10⁻⁹ of its size) fails CI even while the reference still passes. Errors are rounded to 100 bands and an error under 1000 bands (rounded up to a power of ten) is shown as that bound: digits at the band's scale are rounding noise. No reference value was produced with a commercial product.
+ 
+-**657 of 667 quantities pass** (10 known failure(s)) in 158 active cases: 128 theory, 29 published benchmark, 1 experiment; 5 pending cases wait for capabilities still being built.
++**661 of 671 quantities pass** (10 known failure(s)) in 159 active cases: 129 theory, 29 published benchmark, 1 experiment; 5 pending cases wait for capabilities still being built.
+ 
+ ## Theory: closed-form solutions, patch tests and mesh invariants
+ 
+@@ -150,6 +150,10 @@ Generated by `cargo xtask oracle` from [`tests/oracle/`](../tests/oracle/); the
+ | [harmonic-damped-oscillator](../tests/oracle/harmonic-damped-oscillator/) | phase lag φ of the response behind the force at ω = 5 rad/s (frame 0; the negated phase atan2(Y, X) of U) | 0.13255 | 0.13255 | < 1e-4% | 1e-9 rel. | pass | matches |
+ | [harmonic-damped-oscillator](../tests/oracle/harmonic-damped-oscillator/) | phase lag φ of the response behind the force at ω = 10 rad/s (frame 1; the negated phase atan2(Y, X) of U) | 1.5708 | 1.5708 | < 1e-4% | 1e-9 rel. | pass | matches |
+ | [harmonic-damped-oscillator](../tests/oracle/harmonic-damped-oscillator/) | phase lag φ of the response behind the force at ω = 15 rad/s (frame 2; the negated phase atan2(Y, X) of U) | 2.906 | 2.906 | < 1e-4% | 1e-9 rel. | pass | matches |
++| [hollow-disk-angular-acceleration](../tests/oracle/hollow-disk-angular-acceleration/) | shear stress τ_rθ = σ_xy at the bore on the low cut (20, 0) | -0.48984 | -0.48792 | 0.393% | 1% | pass | matches |
++| [hollow-disk-angular-acceleration](../tests/oracle/hollow-disk-angular-acceleration/) | tangential displacement u_y at r = 60 on the low cut (60, 0) | -1.5965e-4 | -1.5965e-4 | 0.00013% | 0.1% | pass | matches |
++| [hollow-disk-angular-acceleration](../tests/oracle/hollow-disk-angular-acceleration/) | tangential displacement u_y at the rim on the low cut (100, 0) | -2.7991e-4 | -2.7991e-4 | 0.00012% | 0.1% | pass | matches |
++| [hollow-disk-angular-acceleration](../tests/oracle/hollow-disk-angular-acceleration/) | u_x = −u_θ sin 30° at the rim on the high cut, 30° on | 1.3995e-4 | 1.3995e-4 | -0.00012% | 0.1% | pass | matches |
+ | [implicit-damped-oscillator](../tests/oracle/implicit-damped-oscillator/) | displacement u_x at t = 0.25 s (frame 1) | 0.015704 | 0.015704 | < 1e-4% | 1e-6 rel. | pass | matches |
+ | [implicit-damped-oscillator](../tests/oracle/implicit-damped-oscillator/) | velocity v_x at t = 0.25 s (frame 1) | 0.047626 | 0.047626 | < 1e-4% | 1e-6 rel. | pass | matches |
+ | [implicit-damped-oscillator](../tests/oracle/implicit-damped-oscillator/) | displacement u_x at t = 0.50 s (frame 2) | 0.0090145 | 0.0090145 | < 1e-4% | 1e-6 rel. | pass | matches |
+@@ -737,6 +741,7 @@ Generated by `cargo xtask oracle` from [`tests/oracle/`](../tests/oracle/); the
+ - **[generalized-plane-strain-bending](../tests/oracle/generalized-plane-strain-bending/)** (theory): Long prism in pure bending about an in-plane axis, generalized plane strain. Source: Pure bending of a prismatic bar, S. P. Timoshenko, J. N. Goodier, Theory of Elasticity, 3rd ed., McGraw-Hill 1970, §102. Tolerances — theta: pure bending with the anticlastic in-plane motion is a quadratic displacement field and a linear εzz, which quad8 on a rectangle holds exactly, so only the round-off of the solve remains; szz_top: pure bending with the anticlastic in-plane motion is a quadratic displacement field and a linear εzz, which quad8 on a rectangle holds exactly, so only the round-off of the solve remains; szz_bottom: pure bending with the anticlastic in-plane motion is a quadratic displacement field and a linear εzz, which quad8 on a rectangle holds exactly, so only the round-off of the solve remains
+ - **[generalized-plane-strain-tension](../tests/oracle/generalized-plane-strain-tension/)** (theory): Free prism under an axial force, generalized plane strain. Source: Uniaxial tension of a free prismatic bar (Saint-Venant), S. P. Timoshenko, J. N. Goodier, Theory of Elasticity, 3rd ed., McGraw-Hill 1970. Tolerances — w: a uniform stress is a linear displacement field with a uniform εzz, which every element holds exactly, so only the round-off of the solve remains; szz: a uniform stress is a linear displacement field with a uniform εzz, which every element holds exactly, so only the round-off of the solve remains; ux: a uniform stress is a linear displacement field with a uniform εzz, which every element holds exactly, so only the round-off of the solve remains
+ - **[harmonic-damped-oscillator](../tests/oracle/harmonic-damped-oscillator/)** (theory): Damped oscillator under a harmonic force (steady state). Source: The steady-state response of a single degree of freedom m ü + c u̇ + k u = F₀ e^{iωt}: X = F₀/(k − mω² + icω), \|X\| = F₀/√((k − mω²)² + (cω)²), lagging the force by φ = atan2(cω, k − mω²); Craig & Kurdila, Fundamentals of Structural Dynamics, 2nd ed., Wiley 2006, §3.4. Tolerances — x5: one equation, a 1 × 1 complex system: the solution is exact to round-off, and the 1e-9 leaves room for the frequency's own rounding (ω = 2π f) and the last digits of the math library; x10: one equation, a 1 × 1 complex system: the solution is exact to round-off, and the 1e-9 leaves room for the frequency's own rounding (ω = 2π f) and the last digits of the math library; x15: one equation, a 1 × 1 complex system: the solution is exact to round-off, and the 1e-9 leaves room for the frequency's own rounding (ω = 2π f) and the last digits of the math library; lag5: as for the amplitude; the solver reports the phase of U = X + iY, which lags the force, so the lag φ = atan2(cω, k − mω²) is its negative; lag10: as for the amplitude; the solver reports the phase of U = X + iY, which lags the force, so the lag φ = atan2(cω, k − mω²) is its negative; lag15: as for the amplitude; the solver reports the phase of U = X + iY, which lags the force, so the lag φ = atan2(cω, k − mω²) is its negative
++- **[hollow-disk-angular-acceleration](../tests/oracle/hollow-disk-angular-acceleration/)** (theory): Hollow disc under uniform angular acceleration, one sector of twelve by cyclic symmetry. Source: J. L. Meriam and L. G. Kraige, Engineering Mechanics: Dynamics (rotating-frame D'Alembert Euler body force −ρ α × r); S. P. Timoshenko and J. N. Goodier, Theory of Elasticity, 3rd ed., McGraw-Hill 1970, ch. 4 (polar equilibrium d(r² τ_rθ)/dr = ρ α r³ with stress-free rim r = b and fixed bore r = a: τ_rθ(r) = −ρ α (b⁴ − r⁴)/(4 r²), u_θ(r) = −(ρ α r / (8 G)) (b⁴(1/a² − 1/r²) + a² − r²)). Tolerances — shear_bore: stress extrapolated to the bore where b⁴/r² is steepest on 32 radial quadratic elements; ut_mid: 32 quadratic elements resolve u_θ(r) to well under 0.1%; ut_rim: quadratic elements resolve the free-rim deflection to well under 0.1%; ux_high: cyclic symmetry rotates u_θ at the rim by 30°
+ - **[implicit-damped-oscillator](../tests/oracle/implicit-damped-oscillator/)** (theory): Damped oscillator under a step force (implicit dynamics). Source: The step response of a damped single-degree-of-freedom oscillator m ü + c u̇ + k u = F₀ (t > 0) from rest: u(t) = (F₀/k)[1 − e^{−ζω₀t}(cos ω_d t + ζ/√(1 − ζ²) sin ω_d t)], v(t) = (F₀/(m ω_d)) e^{−ζω₀t} sin ω_d t, with ω₀ = √(k/m), ζ = c/(2√(km)), ω_d = ω₀ √(1 − ζ²); Chopra, Dynamics of Structures, §4.3. Tolerances — u25: Newmark average acceleration (α = 0) is second-order accurate in h; with ω₀ h = 0.001 the analytical time-discretisation error at t = 0.25 s is 4.6e-8 relative; v25: Newmark average acceleration (α = 0) is second-order accurate in h; with ω₀ h = 0.001 the analytical time-discretisation error in velocity at t = 0.25 s is 3.2e-7 relative; u50: Newmark average acceleration (α = 0) is second-order accurate in h; with ω₀ h = 0.001 the analytical time-discretisation error at t = 0.50 s is 2.5e-7 relative; v50: Newmark average acceleration (α = 0) is second-order accurate in h; with ω₀ h = 0.001 the analytical time-discretisation error in velocity at t = 0.50 s is 2.3e-7 relative; balance: at α = 0 Newmark's average acceleration satisfies the trapezoidal energy identity (kinetic + internal + dissipated − external = 0) to floating-point round-off
+ - **[initial-stress-beam](../tests/oracle/initial-stress-beam/)** (theory): A residual stress linear through a beam's depth, released. Source: Timoshenko and Goodier, Theory of Elasticity, 3rd ed., McGraw-Hill 1970, §150 (a thermal strain linear in the coordinates is compatible and leaves a free body stress-free): the beam held at its ends (u_x = 0) while its thermal strain α (T − T₀(z)) is linear in z carries σ_xx = −E α (T − T₀(z)) and nothing else; mapped as the initial stress σ₀ of a free beam, it is released entirely into the strain −C⁻¹σ₀, linear in z, so the beam is left stress-free with the curvature 2 s/(E H) of a stress s (2z/H − 1) about its mean. Tolerances — held_bottom: a stress linear in z, which hex20 represents exactly; held_top: as for held_bottom; tip_deflection: a linear initial stress, which the hex20 nodal stresses map exactly, released into a quadratic displacement field, which hex20 represents exactly; tip_shortening: as for tip_deflection; max_von_mises: 10⁻⁶ of the released stress range (96): rounding only
+ - **[initial-temperature-beam](../tests/oracle/initial-temperature-beam/)** (theory): A beam ejected with a temperature linear through its depth, cooled to a uniform temperature. Source: Timoshenko and Goodier, Theory of Elasticity, 3rd ed., McGraw-Hill 1970, §150 (a thermal strain linear in the coordinates is compatible and leaves a free body stress-free): the thermal strain α (T − T₀(z)) is linear in z, so the free beam bends stress-free to the curvature α dT₀/dz and its mid-line shrinks by α (T − T₀). Tolerances — tip_deflection: a quadratic displacement field, which hex20 represents exactly; the mapped temperature is linear, which the heat step and the mapping reproduce exactly; tip_shortening: as for tip_deflection; max_von_mises: 10⁻⁶ of E α ΔT over the depth (96): rounding only
+diff --git a/tests/oracle/hollow-disk-angular-acceleration/README.md b/tests/oracle/hollow-disk-angular-acceleration/README.md
+new file mode 100644
+index 0000000000..5b5c65049c
+--- /dev/null
++++ b/tests/oracle/hollow-disk-angular-acceleration/README.md
+@@ -0,0 +1,6 @@
++# Hollow disc under uniform angular acceleration, one sector of twelve
++
++An annulus of inner radius a = 20 fixed and outer radius b = 100 free, thickness 5, steel
++(E = 210000, ν = 0.3, ρ = 7.85e-9, plane stress), under pure angular acceleration α = 1000 rad/s²
++about Z (`angular_velocity = 0`), modelled as one 30° sector of 32 × 6 quad8 elements tied by `model.cyclic_symmetry.create`. Polar tangential equilibrium gives
++τ_rθ(r) = −ρ α (b⁴ − r⁴) / (4 r²) and u_θ(r) = −(ρ α r / (8 G)) (b⁴ (1/a² − 1/r²) + a² − r²).
+diff --git a/tests/oracle/hollow-disk-angular-acceleration/expected.json b/tests/oracle/hollow-disk-angular-acceleration/expected.json
+new file mode 100644
+index 0000000000..fca96e8842
+--- /dev/null
++++ b/tests/oracle/hollow-disk-angular-acceleration/expected.json
+@@ -0,0 +1,99 @@
++{
++ "title": "Hollow disc under uniform angular acceleration, one sector of twelve by cyclic symmetry",
++ "kind": "theory",
++ "source": "J. L. Meriam and L. G. Kraige, Engineering Mechanics: Dynamics (rotating-frame D'Alembert Euler body force −ρ α × r); S. P. Timoshenko and J. N. Goodier, Theory of Elasticity, 3rd ed., McGraw-Hill 1970, ch. 4 (polar equilibrium d(r² τ_rθ)/dr = ρ α r³ with stress-free rim r = b and fixed bore r = a: τ_rθ(r) = −ρ α (b⁴ − r⁴)/(4 r²), u_θ(r) = −(ρ α r / (8 G)) (b⁴(1/a² − 1/r²) + a² − r²))",
++ "quantities": [
++  {
++   "id": "shear_bore",
++   "quantity": "shear stress τ_rθ = σ_xy at the bore on the low cut (20, 0)",
++   "measure": {
++    "command": "solve.probe",
++    "params": {
++     "step": "Euler",
++     "at": [
++      [
++       20.0,
++       0,
++       0
++      ]
++     ]
++    },
++    "pointer": "/nodes/0/stress/3"
++   },
++   "value": -0.48984,
++   "tolerance": {
++    "relative": 0.01
++   },
++   "reason": "stress extrapolated to the bore where b⁴/r² is steepest on 32 radial quadratic elements"
++  },
++  {
++   "id": "ut_mid",
++   "quantity": "tangential displacement u_y at r = 60 on the low cut (60, 0)",
++   "measure": {
++    "command": "solve.probe",
++    "params": {
++     "step": "Euler",
++     "at": [
++      [
++       60.0,
++       0,
++       0
++      ]
++     ]
++    },
++    "pointer": "/nodes/0/displacement/1"
++   },
++   "value": -0.00015965155555555557,
++   "tolerance": {
++    "relative": 0.001
++   },
++   "reason": "32 quadratic elements resolve u_θ(r) to well under 0.1%"
++  },
++  {
++   "id": "ut_rim",
++   "quantity": "tangential displacement u_y at the rim on the low cut (100, 0)",
++   "measure": {
++    "command": "solve.probe",
++    "params": {
++     "step": "Euler",
++     "at": [
++      [
++       100.0,
++       0,
++       0
++      ]
++     ]
++    },
++    "pointer": "/nodes/0/displacement/1"
++   },
++   "value": -0.00027990857142857155,
++   "tolerance": {
++    "relative": 0.001
++   },
++   "reason": "quadratic elements resolve the free-rim deflection to well under 0.1%"
++  },
++  {
++   "id": "ux_high",
++   "quantity": "u_x = −u_θ sin 30° at the rim on the high cut, 30° on",
++   "measure": {
++    "command": "solve.probe",
++    "params": {
++     "step": "Euler",
++     "at": [
++      [
++       86.60254037844388,
++       49.99999999999999,
++       0
++      ]
++     ]
++    },
++    "pointer": "/nodes/0/displacement/0"
++   },
++   "value": 0.00013995428571428578,
++   "tolerance": {
++    "relative": 0.001
++   },
++   "reason": "cyclic symmetry rotates u_θ at the rim by 30°"
++  }
++ ]
++}
+diff --git a/tests/oracle/hollow-disk-angular-acceleration/fixture.json b/tests/oracle/hollow-disk-angular-acceleration/fixture.json
+new file mode 100644
+index 0000000000..cf852482de
+--- /dev/null
++++ b/tests/oracle/hollow-disk-angular-acceleration/fixture.json
+@@ -0,0 +1,21 @@
++{
++  "note": "FieldCraft's accepted results for this case, written by `cargo xtask oracle --bless`. A result outside its band fails CI.",
++  "values": {
++    "shear_bore": {
++      "band": 4.8984e-10,
++      "value": -0.48791520986960024
++    },
++    "ut_mid": {
++      "band": 1.596515555555556e-13,
++      "value": -0.00015965135258549205
++    },
++    "ut_rim": {
++      "band": 2.7990857142857157e-13,
++      "value": -0.00027990823304980004
++    },
++    "ux_high": {
++      "band": 1.3995428571428579e-13,
++      "value": 0.00013995411652489853
++    }
++  }
++}
+diff --git a/tests/oracle/hollow-disk-angular-acceleration/recipe.json b/tests/oracle/hollow-disk-angular-acceleration/recipe.json
+new file mode 100644
+index 0000000000..78986c71b9
+--- /dev/null
++++ b/tests/oracle/hollow-disk-angular-acceleration/recipe.json
+@@ -0,0 +1,14 @@
++[
++ {"command": "mesh.block", "params": {"body": "Disc", "kind": "quad8", "corners": [[20.0, 0, 0], [100.0, 0, 0], [86.60254037844388, 49.99999999999999, 0], [17.320508075688775, 9.999999999999998, 0]], "divisions": [32, 6], "edges": [{"corners": [2, 3], "arc": {"center": [0, 0, 0]}, "name": "rim"}, {"corners": [1, 4], "arc": {"center": [0, 0, 0]}, "name": "bore"}, {"corners": [1, 2], "name": "low"}, {"corners": [3, 4], "name": "high"}]}},
++ {"command": "model.set.create", "params": {"name": "all", "geometry": [{"body": "Disc", "face": "area"}]}},
++ {"command": "model.set.create", "params": {"name": "low", "geometry": [{"body": "Disc", "edge": "low"}]}},
++ {"command": "model.set.create", "params": {"name": "high", "geometry": [{"body": "Disc", "edge": "high"}]}},
++ {"command": "model.set.create", "params": {"name": "bore", "geometry": [{"body": "Disc", "edge": "bore"}]}},
++ {"command": "model.material.create", "params": {"name": "Steel", "elastic": {"type": "isotropic", "young": 210000.0, "poisson": 0.3}, "density": 7.85e-09}},
++ {"command": "model.section.create", "params": {"name": "disc", "set": "all", "material": "Steel", "kind": {"type": "plane_stress", "thickness": 5.0}}},
++ {"command": "model.cyclic_symmetry.create", "params": {"name": "Cyc", "origin": [0, 0, 0], "direction": [0, 0, 1], "sectors": 12, "low": "low", "high": "high"}},
++ {"command": "model.boundary_condition.create", "params": {"name": "hub", "type": "fixed", "target": {"set": "bore"}}},
++ {"command": "model.load.create", "params": {"name": "euler", "type": "centrifugal", "angular_velocity": 0.0, "angular_acceleration": 1000.0, "point": [0, 0, 0], "axis": [0, 0, 1]}},
++ {"command": "model.step.create", "params": {"name": "Euler", "procedure": {"type": "static"}, "boundary_conditions": ["hub"], "loads": ["euler"]}},
++ {"command": "solve.static", "params": {}, "id": "solve"}
++]

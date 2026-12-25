@@ -1,0 +1,521 @@
+diff --git a/ROADMAP.md b/ROADMAP.md
+index 35cdabd2a..7ed171a7b 100644
+--- a/ROADMAP.md
++++ b/ROADMAP.md
+@@ -35,7 +35,7 @@ pressure) is a degree of freedom of the existing DOF framework, not a separate s
+ | M6 Automatic hex | Octree/grid all-hex for any part (first version: done — `fieldcraft-mesh::octree`, `mesh.hex.octree`: 3-refinement grid with conforming templates refined by curvature, thickness and narrow faces, a core cleared to a manifold boundary, feature map onto it, padding and a pillow per patch capturing every sharp curve, foldover-free fitting, certified validity, B-rep face tags; the corpus hex column and the filleted-bracket oracle case; next: transitions for concave refined regions so thin and curved parts stop over-refining); hex-dominant by tet recombination; polycube for blocky parts; layers through thin walls; mesh editing (node tools done: `mesh.node.merge` equivalences coincident nodes with sets and tags following the survivors and element collapses left out, previewed in its form; `mesh.check.duplicates` lists unmerged nodes, repeated elements, cracks and free edges and selects them; `mesh.renumber` compact, by body or in reverse Cuthill–McKee order, every reference following) and orphan-mesh import | started |
+ | M7 Assemblies, contact and friction | Needs M15. Part instances from SolidCraft occurrences and STEP assemblies (done: `assembly.instance`, `assembly.instance.set`); moving or rotating a part instance (`assembly.instance.move`) and linear or circular patterns of an instance (`assembly.instance.pattern`) (planned); quick connections for assembly investigations, each one command over the existing reference points, couplings, springs, beams, ties and contact, written to all three decks as those (planned): **bolts** (`interaction.bolt`) from a pair of coaxial holes, picked or found: a beam with the bolt's diameter and material, distributing couplings from the head and nut bearing annuli to its ends, tie or contact between the clamped faces, and per bolt its axial and shear force and bending moment; linear first (needs no M15), pretension with the nonlinear steps (the bolt models compared by Kim, Yoon & Kang 2007; #882); **welds** (`interaction.weld`): seam welds along a picked edge or between two faces, tied over the weld's leg (solids) or joined shell to shell, and spot welds as connectors with distributing couplings, with the line force and structural stress along each seam from the nodal forces (Fermer, Andréasson & Frodin 1998; Dong 2001); tie between non-matching meshes (mortar: done — `interaction.tie`, dual mortar constraints on linear and quadratic faces (`tri3`, `quad4`, `tri6`, `quad8` of `tet4`, `wedge6`, `hex8`, `tet10`, `hex20`, including mixed linear/quadratic pairs) in the implicit structural and heat analyses, Abaqus `*TIE` and LS-DYNA tied contact, the linear and quadratic tie patch, cantilever bending and heat series tests, #1144); implicit contact: surface-to-surface mortar and node-to-surface, penalty and augmented Lagrange, self-contact, automatic pair detection (mortar contact pairs with Coulomb friction in nonlinear static steps: done — segment-to-segment mortar with the consistent tangent by automatic differentiation of the segmentation, augmented Lagrangian with Uzawa updates to a gap tolerance, semismooth active set with a chattering cutback, small sliding without nonlinear geometry and finite sliding with it, overclosure adjusted or refused, linear and quadratic (tet10, hex20) faces, Coulomb friction (stick/slip return map, static and kinetic coefficients, symmetrised tangent), pressure, gap, status, shear and slip output; verified by the contact patch test (linear and quadratic faces), Hertz cylinder and sphere, Newton's quadratic rate and sliding blocks; the linear analyses refuse contact by name); friction: Coulomb with stick–slip, static/kinetic, anisotropic, pressure-, rate- and temperature-dependent coefficients; contact output (pressure, slip, status); thermal contact conductance and frictional heating; wear (Archard); bolt pretension, connectors with behaviour (rigid, hinge, slider, cylindrical, spherical, planar and 6-DOF bushing with elastic stiffness in the native solver and Abaqus/Nastran decks: done; bushing damping acts in harmonic and implicit dynamic steps and is written to the decks; stops and locks: open); amplitudes (named tabular, smooth step and periodic time histories scaling loads and prescribed displacements and temperatures in explicit and transient heat steps: done, #187; written to decks: open), multiple steps, restart (chained nonlinear static steps continue from an earlier step's converged end state via `continues_from` with Abaqus export: done, #1304; general restart from an arbitrary saved increment: open); nonlinear steps in all three decks. Verified by Hertz (sphere and cylinder), the Cattaneo–Mindlin partial-slip problem, the sliding block, NAFEMS contact benchmarks; supports and loads for assembly studies, each one command over the constraints and couplings that exist: frictionless supports on flat or curved faces, cylindrical supports (radial, axial and tangential components about an axis, at zero or a value) and remote displacements (`model.boundary_condition.remote`: a reference point, a rigid or deformable coupling and its prescribed motion) in the implicit analyses, the first two held at zero in explicit dynamics too, verified by the frictionless patch test on flat and curved faces, Lamé's thick cylinder and remote-point equilibrium (#980: done, docs/manual/structural/supports.md; the decks refuse the first two by name); displacements in a general local frame and those supports in the decks (planned, #980), hydrostatic pressure, bearing and remote force and moment loads (`hydrostatic_pressure`, `bearing_load` and `remote_load` loads resolved to consistent nodal forces, written to all three decks as those: done, #981); spatially varying loads (open, #981); a linear study that adds contact is offered the nonlinear static step in one click (done, #982: docs/manual/structural/contact.md); ribbon entries `interaction.bolt.pretension` (Bolt Pretension) and `interaction.weld` (Weld) (planned) | started |
+ | M8 Materials, explicit, shells, composites | Plasticity, hyperelasticity, damage data per solver; explicit dynamics decks (Abaqus/Explicit, LS-DYNA); midsurface shells (the midsurfaces of a thin-walled solid, `geometry.midsurface` and `geometry.midsurface.propose`: SolidCraft's extraction of flat, drafted and cylindrical walls, joined where they meet, in the solid's place with each wall's thickness, #1478: done; shell sections made from those thicknesses to do, #1356; shell meshing of surface bodies, `mesh.shell`: tri3 to a size, conforming across bodies, free edges imprinted on the faces they lie on (#1242: done; all-quadrilateral quad4, #1267: done; field-aligned quad4 under way in #1353: the orientation field over a whole shell, `shell::field`, #1400: done; quad-dominant meshes, `"method": "field"` (Instant Meshes position field, lattice points, exact triangulation per face, pairing), #1401: done; fewer leftover triangles (merged lattice points, gaps given their lattice point, augmenting-path repair after pairing, each triangle left counted by cause), #1486: under way, the triangles still left side by side tracked in #1498; the GPU field device, `backend: "gpu"`, #1463: done, all-quad to do; quad-dominant by the fast method (`"allow_triangles": true`, Blossom-Quad's matching without the split), #1399: done; second-order shell meshes, `"order": 2`: tri6 and quad8, mid-side nodes shared across faces and bodies, on their chords or, opt-in with `"project_midside": true`, on the exact faces and B-rep edges (the kernel's closest points, any surface or curve), a node that would fold an element left on its chord and counted, #1354: done); quad8/tri6 shells #888, membranes and surface elements, moved from M4 in #1158); composite layups and material orientations, continuum shells on swept hex; hybrid (mixed u–p) hex8/hex20/tet10 for nearly incompressible materials (done); heat transfer (solids done: steady and θ-method transient conduction with flux, convection, radiation to the surroundings (Newton per solve, #839) and sources, thermal strain in static steps (solids and 2D) and explicit dynamics (with plasticity), coupled temperature–displacement, `solve.heat`; deck output, 2D/shell/beam conduction planned); initial temperature and residual stress fields mapped from another analysis onto the part (#160: done — `model.initial_field.map`/`delete`, consistent shape-function interpolation between non-matching solid meshes, exact for uniform and linear fields, static and coupled steps start from them; decks and non-solid elements to do) | started |
+-| M9 Post-processing and deck readers | ~~VTK result import~~ (done for serial VTU and PVD time series, including embedded frames, point and cell contours, and scaled displacement). [Import guide](docs/formats/vtk-results.md). Results readers for public formats (Nastran OP2, LS-DYNA d3plot, Abaqus `.fil`); XY and path plots (XY plots: done; path plots: done — `results.path` interpolates a solid nodal field with the containing element's shape functions along a typed or picked polyline, tet4 to hex20 with curved quadratic geometry, gaps where the path leaves the solids, CSV export, docs/path-plots.md; stress linearisation: done — `results.linearize` gives the membrane, bending and peak stresses along a stress classification line by ASME VIII-2 Annex 5-A, verified against Lamé's cylinder, docs/stress-linearisation.md), cuts, display groups, free-body forces; deck readers that keep unknown keywords (Abaqus model data: done — `deck.read` reads nodes, elements, sets, element surfaces, constant elastic, density and rate-independent plastic materials and sections in a chosen consistent unit preset, lists every unread keyword with its line and replaces the model only after a successful read; linear static, frequency and buckling history with boundary conditions, concentrated loads (reference points included) and element pressures on axisymmetric shells and 2D continua: done; surface and body distributed loads: #1236; keeping the unread keywords for writing back, parts and assemblies, Nastran and LS-DYNA readers: open); mesh convergence studies; ribbon entries `results.vectors`, `results.isosurface`, `results.envelope`, `results.difference`, `results.extremes`, `results.safety_factor`, `results.buckling_factors`, `results.energy_balance`, `results.report`, `results.compare` and `results.library` (planned) | started |
++| M9 Post-processing and deck readers | ~~VTK result import~~ (done for serial VTU and PVD time series, including embedded frames, point and cell contours, and scaled displacement). [Import guide](docs/formats/vtk-results.md). Results readers for public formats (Nastran OP2, LS-DYNA d3plot, Abaqus `.fil`); XY and path plots (XY plots: done; path plots: done — `results.path` interpolates a solid nodal field with the containing element's shape functions along a typed or picked polyline, tet4 to hex20 with curved quadratic geometry, gaps where the path leaves the solids, CSV export, docs/path-plots.md; stress linearisation: done — `results.linearize` gives the membrane, bending and peak stresses along a stress classification line by ASME VIII-2 Annex 5-A, verified against Lamé's cylinder, docs/stress-linearisation.md), cuts, display groups, free-body forces; deck readers that keep unknown keywords (Abaqus model data: done — `deck.read` reads nodes, elements, sets, element surfaces, constant elastic, density and rate-independent plastic materials and sections in a chosen consistent unit preset, lists every unread keyword with its line and replaces the model only after a successful read; linear static, frequency and buckling history with boundary conditions, concentrated loads (reference points included) and element pressures on axisymmetric shells and 2D continua: done; surface and body distributed loads: #1236; keeping the unread keywords for writing back, parts and assemblies, Nastran and LS-DYNA readers: open); the least factor of safety against yield per section against a required one (`results.safety_factor`: done); mesh convergence studies; ribbon entries `results.vectors`, `results.isosurface`, `results.envelope`, `results.difference`, `results.extremes`, `results.buckling_factors`, `results.energy_balance`, `results.report`, `results.compare` and `results.library` (planned) | started |
+ | M10 Explicit dynamics | Shared element and material kernels with the implicit solver (`fem`); central-difference solver with lumped mass, stable time step, one-point hex8 with hourglass control and nodal-pressure tet4, bulk viscosity, energy accounting (X1 core: done — `fieldcraft-explicit`, `explicit_dynamic` steps with initial velocities, prescribed motion and planar rigid walls, `solve.explicit`/`solve.history`, small-strain linear elastic; bar wave, rigid-wall impact, energy balance and cantilever-period tests); large-deformation materials (X2: done — updated Lagrangian elements, Jaumann/Hughes–Winget and Green–Naghdi/Flanagan–Taylor rates, J2 bilinear/table plasticity, Johnson–Cook strength with heating and damage, erosion; materials gain `plastic`, `damage`, `erosion` with `model.material.plasticity`/`damage`; Dienes shear, rigid rotation, J2 uniaxial and Taylor-bar tests); contact (X3: done — `interaction.contact.pair`/`general`/`find`, segment-to-segment penalty contact both ways with polygon clipping (passes the contact patch test on non-matching meshes), pairs, general (all exterior faces) and self contact (verified against the same bodies as a pair, by momentum and energy in a self-impact and by a ring crushed flat; the depth limit follows the current element, so a layer squeezed through its thickness never touches itself), bucket-grid search, deterministic on any thread count, a penalty from the masses and the stable increment that never shortens it, Coulomb friction with exponential decay by a return map, friction on rigid walls, contact energy and friction dissipation in the balance, initial penetrations adjusted or refused; Abaqus `*CONTACT PAIR`/`*CONTACT`/`*FRICTION` and LS-DYNA automatic contacts in the decks; verified by colliding bars, sliding blocks, the patch test and Hertz's sphere impact); hyperelastic materials (neo-Hookean, Mooney–Rivlin, Yeoh) on the shared material point with average nodal pressure tets, and opt-in mass scaling with the added mass reported: done; 2D plane-stress, plane-strain and axisymmetric (without twist) quad4 (one-point reduced integration with 2D Flanagan–Belytschko hourglass control) and tri3 with linear/nonlinear elasticity, J2 plasticity (`σ_zz = 0`, thickness update in plane stress), hyperelasticity, erosion, thermal strain, mass scaling, automatic `r = 0` axis constraint and inclined symmetry: done; 2-node structural beams (`beam2`, Timoshenko and Euler–Bernoulli, 6 DOFs/node in 3D or `Ux, Uy, Rz` in 2D planar models) with 3 × 3 lumped rotary inertia (half polar inertia about the axis, HRZ-scaled bending rotary inertia about transverse axes), finite-rotation `SO(3)` corotational nodal triads and body-frame Euler integration, closed-form axial/torsional/bending–shear CFL frequency bounds, applied moments, rotational BCs/symmetry/springs/dashpots/diagonal rotary inertia, mass scaling, beam end forces and verification tests (`crates/explicit/tests/beams.rs`): done; 3D structural shells (`quad4` one-point Belytschko–Lin–Tsay with Flanagan–Belytschko hourglass, warped rigid links and Hughes–Brezzi drilling, and `tri3` MITC3 with drilling, 6 DOFs/node via `DofLayout`, shared `SO(3)` nodal triad updates, Gauss–Legendre thickness integration (`points >= 2`), Scordelis–Lo & Navier plate verification, linear-elastic isotropic so far): done; runs on hex, tet, 2D/3D quad4, 2D/3D tri3, rod and beam2 meshes | started |
+ | M11 Equations of state and shells | Polynomial, ideal-gas, Mie–Grüneisen, JWL with programmed burn, tabulated; energy coupling; shock verification (Rankine–Hugoniot, Sod, Noh, Sedov); elasto-plastic Belytschko–Lin–Tsay shells and shell self-contact (linear-elastic explicit `quad4`/`tri3` shells landed under M10/#696) | planned |
+ | M12 CFD: lattice Boltzmann | D3Q19/D3Q27 on grids voxelised from the face-tagged surface; TRT, regularised and cumulant collision; interpolated walls, inlets and outlets; LES (Smagorinsky, WALE) with wall models; thermal LBM and conjugate heat transfer with the structure's thermal solver; non-Newtonian viscosity (power-law, Carreau–Yasuda, Cross, Herschel–Bulkley, Bingham) and temperature-dependent viscosity; porous media (Brinkman, Darcy–Forchheimer); actuator-disk momentum sources for propellers and rotors (a disk zone carrying thrust and swirl, from momentum and blade-element theory); multiphase and free surface (M13); validation by the lid-driven cavity, backward-facing step, cylinder wake (Strouhal) and turbulent channel; octree refinement shared with the hex mesher; wgpu backend (deterministic per device, checked against the CPU) (CPU core: done — `fieldcraft-lbm` with D3Q19 TRT and Guo forcing, the recursive regularized collision per step for τ near ½ on CPU and GPU (#557), halfway bounce-back and moving walls, slip and periodic faces, Zou–He velocity and pressure faces, exact voxelisation of obstacle bodies, momentum-exchange forces per face; fluid materials, fluid domains and fluid steps in the model; `model.fluid_domain.*`, `solve.fluid`; verified by Poiseuille channel and pipe, Couette, Taylor–Green decay, sphere-array Stokes drag and mass conservation; Schäfer–Turek 2D-1 as a benchmark; results in the viewport and headless pictures: velocity or pressure on a slice, the obstacles coloured by the flow beside them and streamlines seeded upstream, `results.slice`, `results.surface`, `results.streamlines`; runs to steady state with a stop rule on the velocity and temperature residuals and monitored mass flow, wall force, wall heat and mean temperature, reporting why and when it stopped, at the same steps on CPU and GPU; conjugate heat transfer: obstacles that conduct heat with their own material (orthotropic too) and power, coupled to the temperature lattice with continuous temperature and flux, steady runs with scaled solid heat capacity, per-solid temperatures and heat in `solve.fluid`, radiation from conducting solids to the surroundings on the CPU (#839; no view factors, the GPU refuses it), verified by closed forms and the House–Beckermann–Smith cavity, on the CPU and the GPU (the GPU within 1e-5 of the CPU): done; melting and freezing (#158): a phase change in the fluid's material (`model.material.phase_change`: latent heat between solidus and liquidus) on a total-enthalpy temperature lattice, the flow stopped where it froze by a Carman–Kozeny resistance, verified by Neumann's two-phase Stefan solution (the front within 0.3 % on 128 cells) and a channel frozen on one side carrying Poiseuille flow in its liquid, CPU only (filling with the free surface: open): done; free-surface flow (#155): volume of fluid on the lattice with interface cells (Körner et al. 2005, Thürey 2007: mass exchange, reconstruction from the gas, cell conversion with the excess mass shared out), `free_surface` on the fluid domain with its liquid regions, velocity inlets injecting liquid, the mass balance reported and exact to round-off, the fill level in the frames and a line field, the liquid's extent over time and arrival times (`solve.probe` `front`), checkpoint and resume, the same on any thread count, verified by a hydrostatic column, a plug filling a frictionless channel (the front at U t) and Martin and Moyce's dam break (the front's travel times between stations), CPU only, no surface tension, no outlets, walls and inlets only (docs/manual/fluid/free-surface.md): done; the surface in the viewport, pressure outlets, heat and a melt front with the phase change, surface tension, the GPU: open; LES: Smagorinsky's subgrid eddy viscosity on the CPU and the GPU (#692), with Van Driest wall damping opt-in (`van_driest`: A⁺; wall distances from the bounce-back links, u_τ by Spalding's law; a warning when the first cells off a wall end past y⁺ 5; on the GPU too, within 1e-4 of the CPU; #664): done; wall-modelled LES: Malaspinas & Sagaut's wall model with Musker's profile (`wall_model`: `"musker"`) and the D3Q19 multiple-relaxation-time collision (`collision`: `"mrt"`) on the CPU and the GPU, the reported wall force the drag the flow carries, channels at Re_τ 1000 and 2000 against Lee & Moser and Dean (#749): void, run on the MRT collision below its stability bound (#1057, #790); on stable collisions the carried C_f is −51 to −74 % (#785, docs/verification.md); the hybrid recursive regularised collision of Jacob, Malaspinas & Sagaut 2018 (`collision`: `"hrr"`, `sigma`) on the CPU, verified against the exact decay of a shear wave and the paper's hyperviscosity: done; Vreman's subgrid model (`turbulence`: `{"type": "vreman"}`, Vreman 2004) on the CPU with every collision, zero in laminar shear bit for bit, and the hybrid collision's dynamic σ from its eddy viscosity (Jacob et al. eqs. 48–50, `sigma: "dynamic"`): done; all three on the GPU (a velocity pass before the collision for the finite-difference gradient; against the CPU in a channel and a box with a ball, the shear wave at the exact rate within 1e-6): done; Han, Ooka & Kikumoto's wall-function bounce as their eq. 14 states it, on-node (`wall_model`: `"spalding_bounce"`), on the CPU and the GPU (against the CPU from step 0 in a coarse channel and Han et al.'s A20 box), our halfway variant kept as `"spalding_bounce_halfway"` (CPU and GPU): done; the Spalart–Allmaras one-equation Reynolds-averaged model (`turbulence`: `{"type": "spalart_allmaras"}`: ν̃ transported on the lattice cells, the exact wall distance of every fluid cell; no wall law of its own, so walls are resolved) on the CPU and the GPU, verified by manufactured solutions and by laminar flow bit for bit, the GPU against the CPU, and a wall-resolved Re_τ 180 channel converging at second order to the model's 1-D solution (Moser, Kim & Mansour's DNS reported: the model's own error +1.1 % in U_b): done; its own constant-stress wall law on the on-node wall (`wall_model`: `"spalart_allmaras_bounce"`, Spalart & Allmaras's χ = κ y⁺ integrated in closed form; CPU), verified in the channel against the wall-resolved model at Re_τ 182 and 1000 (C_f +0.8 to +7.3 % at Re_τ 1000 with the first node at y⁺ 31 to 100): done; on the GPU: next; Kawai–Larsson sampling of the wall model's input off the wall: next; the Re_τ 180 channel within Moser, Kim & Mansour's tolerance: open, needs a wall-resolving grid; shear-dependent viscosity (power law, Carreau–Yasuda, Cross, and Cross-WLF with the temperature) on the CPU, each cell relaxing with its own τ from the non-equilibrium stress, verified by power-law Poiseuille flow against its closed form (#156): done; on the GPU, with turbulence or porous zones: refused by name, open; Herschel–Bulkley and Bingham: open; checkpoint and resume of CPU fluid solves (`solve.fluid` `checkpoint`, `checkpoint_every`, `resume`; the resumed run equals the uninterrupted one bit for bit, on any thread count, with heat, conducting solids, fans, outlets, steady monitors and averages, LES and every wall model, every collision, shear-dependent viscosity and melting; docs/cpu-fluid-checkpoints.md, #653): done; on the GPU and in the other solvers: open; thin conducting walls (`baffles` on the fluid domain): full-span grid-aligned no-slip sheets, with heat a through-thickness conductance, in closed boxes on the CPU, each side's temperature and heat flux reported, verified by series conduction (oracle `thin-wall-series-conduction`), counter-flowing Couette streams, a sheet across a moving wall's edge and the same wall resolved as a conducting slab (#836): done; with inlets and outlets, face-set and partial sheets, in-plane conduction, conducting-solid junctions and the GPU: next; interpolated walls (#732): `walls: "interpolated"` on the fluid step bounces each link into an obstacle back where the surface crosses it (Bouzidi, Firdaouss & Lallemand 2001, linear; q from exact link–triangle tests or the face's exact curved surface; links with no second fluid cell keep halfway bounce-back and are reported), on the CPU and the GPU (the GPU within 1.3e-5 of the CPU), verified second order against the round pipe, a channel with its walls off the cell faces and annular Couette flow with a sliding rod (first order with halfway walls), #798's 3-cell sphere array −1.6 % against +11.7 %: done; the quadratic variant, interpolated thermal and conjugate interfaces (#631): open; OpenFOAM case export (#1094, finishing ppenguin's #950): `deck.openfoam` writes a fluid step as an ESI OpenFOAM v2406 case for running in OpenFOAM (blockMesh and snappyHexMesh around the obstacles, a patch per named face, pimpleFoam with the step's turbulence model, every setting written into the case and cited, docs/manual/fluid/openfoam.md): done; `results.openfoam` reads a case's results back as the step's fluid results for viewing (reconstructed or decomposed, every count from a file bounded, a lattice cell with no OpenFOAM cell near it refused): done; compressible cases (`deck.openfoam` `compressible`: rhoCentralFoam, a laminar ideal gas with every property required; read back with each cell's temperature and density, which the ports weigh by; results encoding MCRSLT06): done; LBM-LES (bluff bodies, wall-modelled channels, refinement #1107) parked 2026-11-26: state, blockers and the recommended order in docs/rfc/0003-lbm-les-roadmap.md, verified fluid capabilities in docs/manual/fluid/what-works.md); ribbon entry `results.particles` (Particle Traces) (planned) | started |
+diff --git a/crates/engine/src/catalogue.rs b/crates/engine/src/catalogue.rs
+index 466919fa0..84f05327b 100644
+--- a/crates/engine/src/catalogue.rs
++++ b/crates/engine/src/catalogue.rs
+@@ -1018,7 +1018,7 @@ pub static CATALOGUE: &[Capability] = &[
+         "Assess",
+         "Membrane, bending and peak stresses along a path through a wall (ASME VIII-2 Annex 5-A)",
+     ),
+-    soon("results.safety_factor", "Safety Factor", Evaluate, "Assess", "M9", "Safety factor against an allowable"),
++    ready("results.safety_factor", "Safety Factor", Evaluate, "Assess", "The least factor of safety against yield in each section, where it is, and whether it reaches a required one"),
+     ready_more(
+         "results.fatigue",
+         "Fatigue",
+diff --git a/crates/engine/src/cmd/forms.rs b/crates/engine/src/cmd/forms.rs
+index 489ac5b0a..bc72de85f 100644
+--- a/crates/engine/src/cmd/forms.rs
++++ b/crates/engine/src/cmd/forms.rs
+@@ -4481,6 +4481,14 @@ pub const RESULTS_FATIGUE: &[Field] = &[
+     SOLVED,
+     reference("set", "Set", C::Set).help("Summarise over this set's nodes only (to leave out a support's singular stress, say).").hint("every node"),
+ ];
++pub const RESULTS_SAFETY_FACTOR: &[Field] = &[
++    SOLVED,
++    reference("set", "Set", C::Set).help("Assess this set's nodes only (to leave out a support's singular stress, say).").hint("every node"),
++    above_zero("required", "Required factor", D::None)
++        .help("The factor the design must reach; the reply says whether the least one does.")
++        .hint("none"),
++    int("frame", "Frame", 0, 1_000_000_000).help("The frame of an explicit or nonlinear step.").hint("the last"),
++];
+ pub const RESULTS_LINEARIZE: &[Field] = &[
+     SOLVED,
+     xyz("from", "From", D::Length)
+@@ -4714,6 +4722,9 @@ mod tests {
+         "FIELDCRAFT_CRASH_TEST",
+         "no relaxation field",
+         "no saved view",
++        "has no stress to assess",
++        "factor of safety requires",
++        "Factor of safety (von Mises) is not available",
+         "no render",
+     ];
+ 
+diff --git a/crates/engine/src/cmd/mod.rs b/crates/engine/src/cmd/mod.rs
+index da0f09552..394908d6a 100644
+--- a/crates/engine/src/cmd/mod.rs
++++ b/crates/engine/src/cmd/mod.rs
+@@ -64,6 +64,7 @@ pub(crate) mod relax;
+ mod render;
+ pub mod replace;
+ mod results;
++mod safety_factor;
+ pub(crate) mod seeds;
+ mod shell;
+ pub(crate) mod sizes;
+@@ -349,6 +350,7 @@ pub static ALL: &[CommandSpec] = &[
+     xy::XY,
+     path::PATH,
+     linearize::LINEARIZE,
++    safety_factor::SAFETY_FACTOR,
+     fatigue::REPORT,
+     diagnostics::CRASH_REPORTS,
+     diagnostics::CRASH_REPORT,
+diff --git a/crates/engine/src/cmd/path.rs b/crates/engine/src/cmd/path.rs
+index db6de6bbb..7ece54f17 100644
+--- a/crates/engine/src/cmd/path.rs
++++ b/crates/engine/src/cmd/path.rs
+@@ -19,7 +19,7 @@ pub const PATH: CommandSpec = CommandSpec {
+     run: path,
+ };
+ 
+-fn optional_index(p: &Value, key: &str) -> Result<Option<usize>> {
++pub(super) fn optional_index(p: &Value, key: &str) -> Result<Option<usize>> {
+     match p.get(key) {
+         None | Some(Value::Null) => Ok(None),
+         Some(v) => v
+diff --git a/crates/engine/src/cmd/safety_factor.rs b/crates/engine/src/cmd/safety_factor.rs
+new file mode 100644
+index 000000000..f1b41d94f
+--- /dev/null
++++ b/crates/engine/src/cmd/safety_factor.rs
+@@ -0,0 +1,275 @@
++//! `results.safety_factor`: the least factor of safety against yield of a solved step, per section and
++//! over the model, where it is, and whether it reaches a required one. The factor is the one the contour
++//! draws ([`crate::results::Field::SafetyFactor`]), the material's yield strength over the nodal von
++//! Mises stress, except on shells: the nodal stress is their top surface's only, so theirs is the largest
++//! of each element's top, middle and bottom at the node.
++
++use std::collections::{BTreeMap, BTreeSet};
++
++use fieldcraft_fem::von_mises;
++use fieldcraft_model::{Section, SectionKind};
++use fieldcraft_solver::analysis::ShellResult;
++use serde_json::{Value, json};
++
++use super::opt;
++use super::path::{current_result, optional_index};
++use super::results::{Want, step_for};
++use crate::requirement::Requirement;
++use crate::results::{Kind, Pick, element_yields, safety_stresses};
++use crate::{CommandKind, CommandSpec, EngineError, Result, Session};
++
++pub const SAFETY_FACTOR: CommandSpec = CommandSpec {
++    id: "results.safety_factor",
++    label: "Safety Factor",
++    params: r#"{"step": "Load", "set"?: "fillet" (over this set's nodes only, to leave out a support's singular stress, say), "required"?: 1.5 (the factor the design must reach), "frame"?: 0 (of an explicit or nonlinear step; the last by default)} — the factor of safety against yield of a solved step: the material's yield strength (model.material.strength) over the von Mises stress. `sections` lists each section with its material, its least `factor`, and the `node`, `von_mises` stress and `yield` strength there; `minimum` is the least of all. With `required`, `passes` says whether the least factor reaches it and `below` counts the nodes that do not. The stress is averaged at the nodes, but that of shells is the largest of each element's bottom, middle and top. An unstressed section's factor is "infinity". `warnings` names what is not assessed: beams and trusses. A yield check of ductile materials, not of buckling or fatigue. A query: not journalled"#,
++    form: Some(super::forms::RESULTS_SAFETY_FACTOR),
++    kind: CommandKind::Session,
++    requires: &[Requirement::Result],
++    run: safety_factor,
++};
++
++/// A node's stress and yield strength.
++#[derive(Clone, Copy)]
++struct Worst {
++    node: u32,
++    von_mises: f64,
++    strength: f64,
++}
++
++impl Worst {
++    fn factor(&self) -> f64 {
++        self.strength / self.von_mises
++    }
++
++    fn json(&self, section: &str) -> Value {
++        let factor = self.factor();
++        let factor = if factor == f64::INFINITY { json!("infinity") } else { json!(factor) };
++        json!({"section": section, "factor": factor, "node": self.node, "von_mises": self.von_mises, "yield": self.strength})
++    }
++}
++
++/// The larger of two stresses, or the one that is no number: `f64::max` would drop it.
++fn worse(a: f64, b: f64) -> f64 {
++    if a.is_nan() || a > b { a } else { b }
++}
++
++/// Whether `section` is of line elements, whose nodes carry no stress tensor.
++fn is_line(section: &Section) -> bool {
++    matches!(section.kind, SectionKind::Beam { .. } | SectionKind::Rod { .. })
++}
++
++fn safety_factor(s: &mut Session, p: &Value) -> Result<Value> {
++    fieldcraft_model::progress::check()?;
++    let step = step_for(s, p, Want::Mesh("results.safety_factor"))?;
++    let required = opt::<f64>(p, "required")?;
++    if required.is_some_and(|r| !(r > 0.0 && r.is_finite())) {
++        return Err(EngineError::invalid("required", "must be a positive factor"));
++    }
++    let result = current_result(s, &step)?;
++    let pick = Pick { frame: optional_index(p, "frame")?, ..Pick::default() };
++    if pick.frame.is_some() && matches!(result.kind(), Kind::Static(r) if r.nonlinear.is_none()) {
++        return Err(EngineError::invalid("frame", format!("step `{step}` is linear static: its result has no frames")));
++    }
++    let stress = safety_stresses(&s.model, &result, pick)?;
++    let nodes = result.nodes();
++    let only: Option<BTreeSet<u32>> = match opt::<String>(p, "set")? {
++        Some(name) => Some(s.model.resolve_set(&name)?.nodes.into_iter().collect()),
++        None => None,
++    };
++    // Only what is assessed needs a yield strength.
++    let here: Vec<u32> = nodes.iter().copied().filter(|n| only.as_ref().is_none_or(|only| only.contains(n))).collect();
++    let yields = element_yields(&s.model, &here, &|section| !is_line(section))?;
++    // The shells of a linear static step hold the stresses of both faces.
++    let shells: BTreeMap<u32, &ShellResult> = match result.kind() {
++        Kind::Static(r) if r.nonlinear.is_none() => r.shells.iter().map(|e| (e.label, e)).collect(),
++        _ => BTreeMap::new(),
++    };
++
++    let (mut sections, mut warnings) = (Vec::new(), Vec::new());
++    let mut below = BTreeSet::new();
++    let mut least: Option<(Worst, &str)> = None;
++    for (name, section) in s.model.sections() {
++        fieldcraft_model::progress::check()?;
++        if is_line(section) {
++            warnings.push(format!("section `{name}` is a beam or truss: its nodes carry no stress tensor, and are not assessed"));
++            continue;
++        }
++        let mut worst: Option<Worst> = None;
++        let mut one_face = false;
++        for label in s.model.resolve_set(&section.set)?.elements {
++            let (Some(element), Some(&strength)) = (s.model.element(label), yields.get(&label)) else { continue };
++            let shell = shells.get(&label).map(|e| &e.stress);
++            one_face |= shell.is_none() && matches!(section.kind, SectionKind::Shell { .. } | SectionKind::AxisymmetricShell { .. });
++            for (i, &node) in element.nodes.iter().enumerate() {
++                if only.as_ref().is_some_and(|only| !only.contains(&node)) {
++                    continue;
++                }
++                let von_mises = match shell {
++                    Some(e) => [&e.bottom, &e.middle, &e.top].iter().filter_map(|face| face.get(i)).map(von_mises).reduce(worse),
++                    None => nodes.binary_search(&node).ok().and_then(|k| stress.get(k)).map(von_mises),
++                };
++                let Some(von_mises) = von_mises else { continue };
++                if !von_mises.is_finite() {
++                    return Err(EngineError::Params(format!("the stress at node {node} of step `{step}` is no finite number")));
++                }
++                let here = Worst { node, von_mises, strength };
++                if required.is_some_and(|required| here.factor() < required) {
++                    below.insert(node);
++                }
++                if worst.is_none_or(|w| here.factor() < w.factor()) {
++                    worst = Some(here);
++                }
++            }
++        }
++        if one_face {
++            warnings
++                .push(format!("section `{name}` is a shell: this step keeps its top surface's nodal stress, so the other surface is not assessed"));
++        }
++        let Some(worst) = worst else { continue };
++        if least.is_none_or(|(l, _)| worst.factor() < l.factor()) {
++            least = Some((worst, name.as_str()));
++        }
++        let mut row = worst.json(name);
++        row["material"] = json!(section.material);
++        sections.push(row);
++    }
++    let Some((worst, name)) = least else {
++        let why = format!("step `{step}` has no stress to assess: no solid, 2D or shell section has a node here");
++        return Err(EngineError::Params(why));
++    };
++    let mut reply = json!({"step": step, "minimum": worst.json(name), "sections": sections, "warnings": warnings});
++    if let Some(required) = required {
++        reply["required"] = json!(required);
++        reply["passes"] = json!(below.is_empty());
++        reply["below"] = json!(below.len());
++    }
++    Ok(reply)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// In millimetres, newtons and megapascals: two bars of one 10 × 10 × 10 hex8, `Weak` (yield 100) and
++    /// `Strong` (yield 300), each held on symmetry planes and pulled by `Pull` with the traction 50 on its end,
++    /// so that both carry a uniaxial stress of 50. The step `Rest` has no load.
++    fn bars() -> Session {
++        let mut script = vec![json!({"command": "model.units", "params": {"system": "mm-t-s-N-MPa"}})];
++        for (k, (bar, strength)) in [("Weak", 100), ("Strong", 300)].into_iter().enumerate() {
++            let y = 20.0 * k as f64;
++            let corners: Vec<[f64; 3]> = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]
++                .iter()
++                .map(|c| [10.0 * f64::from(c[0]), y + 10.0 * f64::from(c[1]), 10.0 * f64::from(c[2])])
++                .collect();
++            script.push(json!({"command": "mesh.block", "params": {"body": bar, "kind": "hex8", "corners": corners, "divisions": [1, 1, 1], "faces": {"6": "x0", "4": "x1", "3": "y0", "1": "z0"}}}));
++            script.push(json!({"command": "model.set.create", "params": {"name": bar, "geometry": [{"body": bar}]}}));
++            script.push(json!({"command": "model.material.create", "params": {"name": bar, "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}}}));
++            script.push(json!({"command": "model.material.strength", "params": {"name": bar, "yield": strength}}));
++            script.push(json!({"command": "model.section.create", "params": {"name": bar, "set": bar, "material": bar, "kind": {"type": "solid"}}}));
++        }
++        for face in ["x0", "x1", "y0", "z0"] {
++            let both = [json!({"body": "Weak", "face": face}), json!({"body": "Strong", "face": face})];
++            script.push(json!({"command": "model.set.create", "params": {"name": face, "geometry": both}}));
++        }
++        for (name, plane, set) in [("symx", "x", "x0"), ("symy", "y", "y0"), ("symz", "z", "z0")] {
++            script.push(json!({"command": "model.boundary_condition.create", "params": {"name": name, "type": "symmetry", "target": {"set": set}, "plane": plane}}));
++        }
++        script.push(
++            json!({"command": "model.load.create", "params": {"name": "Pull", "type": "force", "target": {"set": "x1"}, "vector": [10000, 0, 0]}}),
++        );
++        for (step, loads) in [("Load", json!(["Pull"])), ("Rest", json!([]))] {
++            script.push(json!({"command": "model.step.create", "params": {"name": step, "procedure": {"type": "static"}, "boundary_conditions": ["symx", "symy", "symz"], "loads": loads}}));
++            script.push(json!({"command": "solve.static", "params": {"step": step}}));
++        }
++        let mut s = Session::default();
++        s.run_script(&Value::Array(script)).unwrap();
++        s
++    }
++
++    fn close(v: &Value, want: f64) -> bool {
++        (v.as_f64().unwrap() - want).abs() < 1e-6 * want
++    }
++
++    /// Uniaxial tension of 50 MPa: the factors are 100/50 and 300/50.
++    #[test]
++    fn each_section_has_its_least_factor() {
++        let mut s = bars();
++        let journal = s.journal.len();
++        let r = s.execute("results.safety_factor", &json!({"step": "Load", "required": 3})).unwrap();
++        assert_eq!(s.journal.len(), journal, "a query");
++        for (row, (name, strength)) in r["sections"].as_array().unwrap().iter().zip([("Strong", 300.0), ("Weak", 100.0)]) {
++            assert_eq!((row["section"].as_str(), row["material"].as_str()), (Some(name), Some(name)), "{r}");
++            assert!(close(&row["factor"], strength / 50.0) && close(&row["von_mises"], 50.0) && close(&row["yield"], strength), "{r}");
++        }
++        assert!(r["minimum"]["section"] == "Weak" && close(&r["minimum"]["factor"], 2.0), "{r}");
++        assert_eq!((r["passes"].as_bool(), r["below"].as_u64()), (Some(false), Some(8)), "{r}");
++        let r = s.execute("results.safety_factor", &json!({"step": "Load", "set": "Strong", "required": 3})).unwrap();
++        assert!(r["passes"] == true && r["sections"].as_array().unwrap().len() == 1, "{r}");
++        let r = s.execute("results.safety_factor", &json!({"step": "Rest"})).unwrap();
++        assert!(r["minimum"]["factor"] == "infinity" && r.get("passes").is_none(), "{r}");
++        for p in [
++            json!({"step": "Load", "required": 0}),
++            json!({"step": "Load", "required": "x"}),
++            json!({"step": "Nope"}),
++            json!({"step": "Load", "frame": 0}),
++            json!({"step": "Load", "set": "Nope"}),
++        ] {
++            assert!(s.execute("results.safety_factor", &p).is_err(), "{p}");
++        }
++    }
++
++    /// A truss of a material without a yield strength, between two corners that are held, is not assessed
++    /// and needs none; neither does a solid outside the set asked for.
++    #[test]
++    fn only_what_is_assessed_needs_a_yield_strength() {
++        let mut s = bars();
++        let corners: Vec<u32> = s.model.nodes().iter().filter(|(_, n)| n.xyz[0] == 0.0 && n.xyz[2] == 0.0).map(|(l, _)| *l).collect();
++        let at = |s: &Session, l: &u32| s.model.node(*l).unwrap().xyz[1];
++        let low = *corners.iter().min_by(|a, b| at(&s, a).total_cmp(&at(&s, b))).unwrap();
++        let held = *corners.iter().find(|l| (at(&s, l) - 0.02).abs() < 1e-9).unwrap();
++        s.run_script(&json!([
++            {"command": "mesh.element.add", "params": {"label": 90, "kind": "rod2", "nodes": [low, held]}},
++            {"command": "model.set.create", "params": {"name": "wire", "elements": [90]}},
++            {"command": "model.material.create", "params": {"name": "Wire", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}}},
++            {"command": "model.section.create", "params": {"name": "wire", "set": "wire", "material": "Wire", "kind": {"type": "rod", "area": 1}}},
++            {"command": "solve.static", "params": {"step": "Load"}}
++        ]))
++        .unwrap();
++        let r = s.execute("results.safety_factor", &json!({"step": "Load"})).unwrap();
++        assert!(close(&r["minimum"]["factor"], 2.0) && r["warnings"][0].as_str().unwrap().contains("wire"), "{r}");
++        assert_eq!((worse(f64::NAN, 1.0).is_nan(), worse(1.0, f64::NAN).is_nan(), worse(1.0, 2.0)), (true, true, 2.0));
++    }
++
++    /// A shell strip in tension and bending yields first on the face where they add up, whichever
++    /// way its normal points: a cantilever 10 long and wide and 1 thick (ν = 0) with the end force
++    /// N = 1000 and end moment M = 100 has σ = N/(b t) ± 6 M/(b t²) = 100 ± 60 MPa.
++    #[test]
++    fn both_faces_of_a_shell_are_assessed() {
++        for (nodes, moment) in [([1, 2, 3, 4], 100), ([1, 2, 3, 4], -100), ([1, 4, 3, 2], 100)] {
++            let mut s = Session::default();
++            s.run_script(&json!([
++                {"command": "model.units", "params": {"system": "mm-t-s-N-MPa"}},
++                {"command": "mesh.node.add", "params": {"label": 1, "xyz": [0, 0, 0]}},
++                {"command": "mesh.node.add", "params": {"label": 2, "xyz": [10, 0, 0]}},
++                {"command": "mesh.node.add", "params": {"label": 3, "xyz": [10, 10, 0]}},
++                {"command": "mesh.node.add", "params": {"label": 4, "xyz": [0, 10, 0]}},
++                {"command": "mesh.element.add", "params": {"label": 1, "kind": "quad4", "nodes": nodes}},
++                {"command": "model.set.create", "params": {"name": "strip", "elements": [1]}},
++                {"command": "model.set.create", "params": {"name": "root", "nodes": [1, 4]}},
++                {"command": "model.set.create", "params": {"name": "tip", "nodes": [2, 3]}},
++                {"command": "model.material.create", "params": {"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0}}},
++                {"command": "model.material.strength", "params": {"name": "Steel", "yield": 240}},
++                {"command": "model.section.create", "params": {"name": "strip", "set": "strip", "material": "Steel", "kind": {"type": "shell", "thickness": 1}}},
++                {"command": "model.boundary_condition.create", "params": {"name": "Root", "type": "fixed", "target": {"set": "root"}}},
++                {"command": "model.load.create", "params": {"name": "N", "type": "force", "target": {"set": "tip"}, "vector": [1000, 0, 0]}},
++                {"command": "model.load.create", "params": {"name": "M", "type": "moment", "target": {"set": "tip"}, "vector": [0, moment, 0]}},
++                {"command": "model.step.create", "params": {"name": "Load", "procedure": {"type": "static"}, "boundary_conditions": ["Root"], "loads": ["N", "M"]}},
++                {"command": "solve.static", "params": {"step": "Load"}},
++            ]))
++            .unwrap();
++            let r = s.execute("results.safety_factor", &json!({"step": "Load"})).unwrap();
++            assert!(close(&r["minimum"]["von_mises"], 160.0) && close(&r["minimum"]["factor"], 1.5), "{r}");
++            assert_eq!(r["warnings"], json!([]), "{r}");
++        }
++    }
++}
+diff --git a/crates/engine/src/results.rs b/crates/engine/src/results.rs
+index 81f92485f..b66f5e3e2 100644
+--- a/crates/engine/src/results.rs
++++ b/crates/engine/src/results.rs
+@@ -9,9 +9,9 @@
+ //! earlier revision is still shown, marked stale ([`Session::latest_result`]).
+ 
+ use fieldcraft_explicit::{ExplicitResult, Frame};
+-use fieldcraft_model::Model;
+ use fieldcraft_model::units::DisplaySystem;
+ pub use fieldcraft_model::units::Quantity;
++use fieldcraft_model::{Model, Section};
+ use fieldcraft_render::DisplayMesh;
+ use fieldcraft_solver::{
+     BucklingResult, CavityResult, DrivenResult, FrequencyResult, HarmonicResult, HeatResult, MagnetostaticResult, Mode, StaticResult,
+@@ -1207,6 +1207,12 @@ fn nodal_stresses<'a>(
+     }
+ }
+ 
++/// The nodal stresses a factor of safety is made of.
++pub(crate) fn safety_stresses<'a>(model: &Model, r: &'a StepResult, pick: Pick) -> Result<std::borrow::Cow<'a, [[f64; 6]]>> {
++    let field = Field::SafetyFactor;
++    nodal_stresses(model, r, field, pick, saved_frame(r, field, pick)?)
++}
++
+ /// What a factor of safety between the nodes is made of: the nodal stresses and each element's
+ /// yield strength. Errors as the factor of safety field does.
+ pub(crate) fn stresses_and_yields<'a>(
+@@ -1214,9 +1220,7 @@ pub(crate) fn stresses_and_yields<'a>(
+     r: &'a StepResult,
+     pick: Pick,
+ ) -> Result<(std::borrow::Cow<'a, [[f64; 6]]>, std::collections::BTreeMap<u32, f64>)> {
+-    let field = Field::SafetyFactor;
+-    let stress = nodal_stresses(model, r, field, pick, saved_frame(r, field, pick)?)?;
+-    Ok((stress, element_yields(model, r.nodes())?))
++    Ok((safety_stresses(model, r, pick)?, element_yields(model, r.nodes(), &|_| true)?))
+ }
+ 
+ /// A field's value at every node of the result, in [`StepResult::nodes`] order. `model` gives
+@@ -1325,12 +1329,12 @@ fn safety_factors(model: &Model, nodes: &[u32], stress: &[[f64; 6]]) -> Result<V
+     Ok(yields.into_iter().zip(stress).map(|(y, t)| y / fieldcraft_fem::von_mises(t)).collect())
+ }
+ 
+-/// Each element's yield strength by its section (the least of several). Refuses a material
+-/// without one on an element with a result node.
+-fn element_yields(model: &Model, nodes: &[u32]) -> Result<std::collections::BTreeMap<u32, f64>> {
++/// Each element's yield strength by its section (the least of several), of the sections `assessed`.
++/// Refuses a material without one on an element with one of `nodes` (sorted).
++pub(crate) fn element_yields(model: &Model, nodes: &[u32], assessed: &dyn Fn(&Section) -> bool) -> Result<std::collections::BTreeMap<u32, f64>> {
+     let mut yields = std::collections::BTreeMap::new();
+     let mut missing = std::collections::BTreeSet::new();
+-    for section in model.sections().values() {
++    for section in model.sections().values().filter(|s| assessed(s)) {
+         let set = model.resolve_set(&section.set)?;
+         let strength = model.material(&section.material).and_then(|m| m.strength);
+         for label in set.elements {
+@@ -1358,7 +1362,7 @@ fn node_yields(model: &Model, nodes: &[u32], stress: &[[f64; 6]]) -> Result<Vec<
+         return Err(EngineError::Params("factor of safety requires saved nodal stresses".into()));
+     }
+     let mut yields = vec![f64::NAN; nodes.len()];
+-    for (label, strength) in element_yields(model, nodes)? {
++    for (label, strength) in element_yields(model, nodes, &|_| true)? {
+         for node in model.element(label).into_iter().flat_map(|e| &e.nodes) {
+             if let Some(least) = nodes.binary_search(node).ok().and_then(|i| yields.get_mut(i)) {
+                 *least = least.min(strength);
+@@ -1854,7 +1858,7 @@ mod tests {
+         let factors = safety_factors(&model, &[1, 2, 3], &stress).unwrap();
+         assert_eq!(factors, vec![4.0, 2.0, f64::INFINITY]);
+         // Between the nodes an element yields at its own strength, the shared node's included.
+-        assert_eq!(element_yields(&model, &[1, 2, 3]).unwrap().into_iter().collect::<Vec<_>>(), [(1, 400e6), (2, 200e6)]);
++        assert_eq!(element_yields(&model, &[1, 2, 3], &|_| true).unwrap().into_iter().collect::<Vec<_>>(), [(1, 400e6), (2, 200e6)]);
+         let mut weak = model.material("Weak").unwrap().clone();
+         weak.strength = None;
+         model.replace_material("Weak", weak).unwrap();
+diff --git a/crates/engine/src/units.rs b/crates/engine/src/units.rs
+index 1b151e8ad..cbaed3f3f 100644
+--- a/crates/engine/src/units.rs
++++ b/crates/engine/src/units.rs
+@@ -793,6 +793,15 @@ pub const REPLIES: &[(&str, &[(&str, Dim)])] = &[
+             ("/applied", Dim::Force),
+         ],
+     ),
++    (
++        "results.safety_factor",
++        &[
++            ("/minimum/von_mises", Dim::Stress),
++            ("/minimum/yield", Dim::Stress),
++            ("/sections/*/von_mises", Dim::Stress),
++            ("/sections/*/yield", Dim::Stress),
++        ],
++    ),
+     (
+         "results.linearize",
+         &[
+diff --git a/crates/ui-egui/src/icons.rs b/crates/ui-egui/src/icons.rs
+index 40b41cb8c..f1009e236 100644
+--- a/crates/ui-egui/src/icons.rs
++++ b/crates/ui-egui/src/icons.rs
+@@ -145,6 +145,7 @@ pub const ALIASES: &[(&str, &str, &str)] = &[
+     ("results.animate", "play", ACCENT),
+     ("results.fluid.forces", "airfoil", ACCENT),
+     ("solve.probe", "inspect", ACCENT),
++    ("results.safety_factor", "drawing_check", ACCENT),
+     ("model.section.compute", "compute", ACCENT),
+     // Time stepping, until an implicit dynamic icon of FieldCraft's own is drawn in the icon library.
+     ("model.step.implicit_dynamic", "timeline_play", ACCENT),
+diff --git a/docs/features.md b/docs/features.md
+index e84d03e09..14cdddef7 100644
+--- a/docs/features.md
++++ b/docs/features.md
+@@ -6,7 +6,7 @@ Every entry is a toolbar button. **Ready** entries run their command; **coming s
+ shown greyed with the roadmap milestone that brings them (ROADMAP.md). Scripts, the command line,
+ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
+ 
+-134 ready, 47 coming soon.
++135 ready, 46 coming soon.
+ 
+ ## Geometry
+ 
+@@ -197,7 +197,7 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
+ | Values | Free Body — Free-body forces across a cut | coming soon (M9) |  |
+ | Values | Max / Min — The largest and smallest values of a field, located | coming soon (M9) |  |
+ | Assess | Linearize — Membrane, bending and peak stresses along a path through a wall (ASME VIII-2 Annex 5-A) | ready | `results.linearize` |
+-| Assess | Safety Factor — Safety factor against an allowable | coming soon (M9) |  |
++| Assess | Safety Factor — The least factor of safety against yield in each section, where it is, and whether it reaches a required one | ready | `results.safety_factor` |
+ | Assess | Fatigue — Stress-life fatigue of a linear static step: life, damage and safety factor under a cycled load or a rainflow-counted history | ready | `results.fatigue`, `model.fatigue.set`, `model.fatigue.delete` |
+ | Assess | Failure Criteria — Failure indices of composite layups | coming soon (M18) |  |
+ | Assess | Buckling Factors — Buckling load factors of a buckling step | coming soon (M9) |  |
+diff --git a/docs/manual/structural/linear-static.md b/docs/manual/structural/linear-static.md
+index 8b7c75a2e..62d95ed84 100644
+--- a/docs/manual/structural/linear-static.md
++++ b/docs/manual/structural/linear-static.md
+@@ -177,6 +177,19 @@ shared by different materials.
+ {"command": "results.contour", "params": {"step": "Load", "field": "safety_factor", "range": {"max": 10}}}
+ ```
+ 
++`results.safety_factor` gives the least factor in each section and over the model, with its node, and
++checks it against a required one. A `set` limits it to that set's nodes, to leave out the singular
++stress at a support:
++
++```json
++{"command": "results.safety_factor", "params": {"step": "Load", "set": "fillet", "required": 1.5}}
++```
++
++Its factors are the contour's, with two exceptions. In linear static shells the nodal stress the contour
++draws is their top surface's, while the query takes the largest of each element's bottom, middle and top
++stresses at the node, not averaged. At a node shared by different materials the contour takes the least
++yield strength there, while the query gives each section the factor of its own. Beams and trusses are not assessed, and it says so.
++
+ Assign yield strengths using `model.material.strength` before solving; missing strengths are
+ reported by material name. Stale results must be solved again. Nonlinear static frames retaining
+ stress use the initial specified yield strength, not the current hardening stress. A linear

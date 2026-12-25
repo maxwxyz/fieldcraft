@@ -58,13 +58,13 @@ In the app the same reply opens beside the model (`mass-check.png`):
 | `total_inertia` (t·mm²) | 129.72125, 321.065, 443.72125 | 124.4225, 315.76625, 436.65625 | m (b² + t²)/12, m (a² + t²)/12, m (a² + b²)/12 = 124.4225, 315.76625, 436.65625 |
 | `total_mass` (t) | 0.02355 | 0.02355 | ρ a b t = 0.02355 |
 
-Before, the centre was 15 mm off, Ixx 4.3 % and Izz 1.6 % too large. The frequencies, the modes and their effective masses are the same, bit for bit. `rotation_effective_mass` changes for such shells, because it is now about the right centre. In this free plate the modes hold all of Ixx and Iyy and 98.4 % of Izz: the mass matrix of a shell also has a drilling inertia, which is not part of the body.
+Before, the centre was 15 mm off, Ixx 4.3 % and Izz 1.6 % too large. The frequencies and the effective masses of the modes are the same, bit for bit. `rotation_effective_mass` changes for such shells, because it is now about the right centre. In this free plate the modes hold all of Ixx and Iyy and 98.4 % of Izz: the mass matrix of a shell also has a drilling inertia, which is not part of the body.
 
 ## How it was verified
 
 References: closed forms from J. L. Meriam and L. G. Kraige, *Engineering Mechanics: Dynamics* (app. B and table D/4), and the order of convergence from P. G. Ciarlet and P.-A. Raviart, *Comput. Methods Appl. Mech. Eng.* 1 (1972) 217–249. The method (RᵀMR of the element mass matrices) is in R. D. Cook et al., *Concepts and Applications of Finite Element Analysis*, 4th ed., ch. 11. No other program was used.
 
-"Largest error" is the larger of the relative error of the mass and the error of the inertia tensor, relative to its largest component. The numbers are printed by the tests in `crates/solver/tests/mass.rs`, which check them to a tolerance.
+"Largest error" is the larger of the relative error of the mass and the error of the inertia tensor, relative to its largest component. The cases are the tests in `crates/solver/tests/mass.rs`, which check them to a tolerance. A copy of the tests that prints the values gave the numbers below.
 
 | Case | Target | Measured | Largest error |
 |---|---|---|---|
@@ -93,7 +93,8 @@ Also tested:
 - The mass, centre and inertia are equal to those of `solve.frequency` with the consistent and the lumped mass matrix, on a model that mixes a solid, a shell, a beam, rods and a point mass, and on a 2D model.
 - The mass is equal to the `total_mass` of `solve.implicit_dynamic` for a solid bar, consistent and lumped.
 - Every unit preset gives the same body.
-- No density, no section, a deleted material and an empty model give an answer with `complete: false` or an empty sum, never a panic. Hostile parameters are refused.
+- Elements without a density or a section are named and counted, and the reply says `complete: false`. A material in use cannot be deleted; when its section is gone too, its elements are named as elements without a section.
+- An empty model is refused with a message that a mesh is missing. An element turned inside out is refused by its number. 16 bad parameter sets are refused and change nothing, and extreme numbers do not panic.
 - `expected` just inside and just outside the tolerance.
 - A design beside its mesh: a bar the mesh fills (difference below 10⁻⁹), a pin whose mesh is the square prism inside its circle (2/π − 1 = −36.3 %), and a body with no mesh.
 - `model.check` names a material without a density when a step has gravity or a centrifugal load. It did so before; there is now a test.

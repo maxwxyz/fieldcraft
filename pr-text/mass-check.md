@@ -11,8 +11,9 @@ A wrong density, a wall thickness entered twice or a part without a section all 
 - Mass, volume, centre of mass, the full inertia tensor about the centre and about a point (`about`), and the principal moments with their axes. The help says which sign the products have: Ixy = −∫ x y dm, the same as in `model.mass.create`.
 - The same values for each section, body or part instance (`by`), and for each point mass.
 - Elements without a density or without a section are named and counted, and the sum is marked as not complete.
+- A section or point mass on a set whose mesh a remesh replaced (#1599) is named in `stale_sets`, and the sum is marked as not complete. The labels of such a set name other elements now.
 - `expected` takes a mass and a tolerance. The reply says if the model agrees. A sum that is not complete never agrees.
-- With a design open, the volume, mass and centre of its solid bodies stand beside the values of their meshes, with the difference.
+- With a design open, the volume, mass and centre of its solid bodies stand beside the values of their meshes, with the difference. Beams along the edges of a solid mesh (`mesh.line.generate`, #1543) are not counted as the volume of the body.
 - In the app the reply opens as rows with units, a line for the expected mass and a table for each list.
 
 There is one calculation (`model_mass` in `crates/solver/src/mass.rs`). It takes the mass matrices of the elements, so the values are those the solvers use. `solve.frequency` and `solve.implicit_dynamic` now take their total mass from it, and their own sums are gone.
@@ -92,7 +93,9 @@ Also tested:
 
 - The mass, centre and inertia are equal to those of `solve.frequency` with the consistent and the lumped mass matrix, on a model that mixes a solid, a shell, a beam, rods and a point mass, and on a 2D model.
 - The mass is equal to the `total_mass` of `solve.implicit_dynamic` for a solid bar, consistent and lumped.
-- Every unit preset gives the same body.
+- Every unit preset gives the same body. So does a unit per quantity (#1592), for example mass in g and length in cm, or mass in lb and inertia in g·cm²: the reply, its `units` and the bare numbers of `about` and `expected` follow it. A value with its own unit (`"0.628 kg"`) is read in that unit.
+- A section on labels of a replaced mesh: the reply said `complete: true` before the last commit, and now names the set. After the set is defined again by geometry, the sum is complete.
+- A bar with rods on one edge: the volume of the mesh beside the design was 25 % too large before the last commit, and is now equal.
 - Elements without a density or a section are named and counted, and the reply says `complete: false`. A material in use cannot be deleted; when its section is gone too, its elements are named as elements without a section.
 - An empty model is refused with a message that a mesh is missing. An element turned inside out is refused by its number. 16 bad parameter sets are refused and change nothing, and extreme numbers do not panic.
 - `expected` just inside and just outside the tolerance.
@@ -100,21 +103,30 @@ Also tested:
 - `model.check` names a material without a density when a step has gravity or a centrifugal load. It did so before; there is now a test.
 - The same sum on any number of threads.
 
-What ran, on Linux x86_64 (commits 5d704f1, e12e110 and e472c48 on `develop` f1ce2d8e35):
+What ran, on Linux x86_64. The branch has the commits 485b34e, 5cbb489, de2fecf and bac4dc6 on `develop` 2b85632f74:
 
 | What | Commit | Result |
 |---|---|---|
-| `cargo test -p fieldcraft-model -p fieldcraft-solver` | 5d704f1 | 771 passed, 0 failed |
-| `cargo test -p fieldcraft-engine` | e12e110 | 1001 passed, 0 failed |
-| `cargo test -p fieldcraft-ui-egui` | e12e110 and e472c48 | 843 and 844 passed, 0 failed (see the note) |
-| Heavy tests of the model and the solver (`cargo xtask test --heavy`) | 5d704f1, before a last change to the principal axes, which only `model.mass` uses | all passed. Two binaries ran out of memory next to a build and passed when run again alone |
-| Heavy tests of the engine and the UI, without the `nightly_` and `known_failure_` ones | e12e110, e472c48 | 24 and 2 passed, in the dev profile |
-| 12 oracle cases with modes, harmonic, random or implicit dynamic steps (`oracle --case … --no-write`, dev profile) | e12e110 | 60 values pass and match their fixtures; `docs/oracle.md` does not change |
-| `cargo fmt --all --check`, Clippy with `-D warnings --all-targets` for the four crates, `cargo xtask layers`, `unit-factors`, `assets`, `libm` | e472c48 | no findings |
+| `cargo test -p fieldcraft-model -p fieldcraft-solver` | bac4dc6 | 789 passed, 0 failed |
+| `cargo test -p fieldcraft-engine` | bac4dc6 | 1055 passed, 0 failed |
+| `cargo test -p fieldcraft-ui-egui` | bac4dc6 | 868 passed, 0 failed (see the note) |
+| 12 oracle cases with modes, harmonic, random or implicit dynamic steps (`oracle --case … --no-write`, dev profile) | bac4dc6 | 60 values pass and match their fixtures |
+| `cargo fmt --all --check`, Clippy with `-D warnings --all-targets` for the four crates, `cargo xtask layers`, `unit-factors`, `assets`, `libm` | bac4dc6 | no findings |
+| `docs/features.md` against `fieldcraft-cli features` | bac4dc6 | up to date |
+| `cargo check --all-targets` of the solver, the engine and the UI | 485b34e, 5cbb489 and de2fecf, each | builds |
 
-Each commit builds on its own, the UI included. Not run: the rest of the oracle, the wasm build, the nightly tests, macOS and Windows.
+The heavy tests ran before the rebase, on `develop` f1ce2d8e35, and not again after it:
 
-Note: in a debug build `fields::tests::a_pictured_rows_label_is_described_by_its_help` fails. This change does not touch that file. The test drops egui's frame output, and a `debug_assert!` in egui's `epaint` does not allow that. CI builds without debug assertions and does not see it. The UI tests above ran with the assertions of `epaint` off, as in CI.
+| What | Commit | Result |
+|---|---|---|
+| Heavy tests of the model and the solver (`cargo xtask test --heavy`) | 5d704f1 (now 485b34e), before a last change to the principal axes, which only `model.mass` uses | all passed. Two binaries ran out of memory next to a build and passed when run again alone |
+| Heavy tests of the engine and the UI, without the `nightly_` and `known_failure_` ones | e12e110 and e472c48 (now 5cbb489 and de2fecf) | 24 and 2 passed, in the dev profile |
+
+The two example scripts give the same numbers on bac4dc6 as before the rebase, bit for bit. The first reply has one more key, `stale_sets`. The picture and the "After" values above are from e472c48.
+
+Not run: the rest of the oracle, the wasm build, the nightly tests, macOS and Windows.
+
+Note: in a debug build on f1ce2d8e35 `fields::tests::a_pictured_rows_label_is_described_by_its_help` fails. This change does not touch that file. The test drops egui's frame output, and a `debug_assert!` in egui's `epaint` does not allow that. CI builds without debug assertions and does not see it. The UI tests above ran with the assertions of `epaint` off, as in CI.
 
 Limits:
 

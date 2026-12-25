@@ -2621,7 +2621,7 @@ pub(crate) mod tests {
         let mut s = Session::default();
         cantilever(&mut s);
         let mut script = vec![
-            json!({"command": "model.boundary_condition.create", "params": {"name": "prop", "type": "displacement", "target": {"set": "tip"}, "values": [null, 0, null]}}),
+            json!({"command": "model.boundary_condition.create", "params": {"name": "prop", "type": "displacement", "target": {"set": "tip"}, "values": [null, 0, null, null, null, null]}}),
             json!({"command": "model.load.create", "params": {"name": "side", "type": "force", "target": {"set": "tip"}, "vector": [0, 1, 0]}}),
             json!({"command": "model.load.create", "params": {"name": "pull", "type": "force", "target": {"set": "tip"}, "vector": [1, 0, 0]}}),
         ];
@@ -2674,13 +2674,16 @@ pub(crate) mod tests {
         let mut s = many_steps();
         let loose = json!({"name": "Loose", "procedure": {"type": "static"}, "boundary_conditions": ["prop"], "loads": ["pull"]});
         s.execute("model.step.create", &loose).unwrap();
-        s.execute("model.step.create", &json!({"name": "Last", "procedure": {"type": "static"}, "boundary_conditions": ["clamp"], "loads": ["side"]}))
-            .unwrap();
+        s.execute(
+            "model.step.create",
+            &json!({"name": "Last", "procedure": {"type": "static"}, "boundary_conditions": ["clamp"], "loads": ["side"]}),
+        )
+        .unwrap();
         let model = s.model.clone();
         let message = s.execute("solve.static", &json!({"step": "Loose"})).unwrap_err().to_string();
         let refused = s.execute("solve.run", &json!({})).unwrap_err().to_string();
-        assert!(refused.contains("step `Loose`") && refused.contains("the stiffness is singular"), "{refused}");
-        assert!(refused.ends_with(message.trim_start_matches("invalid parameters: ")), "{refused}\n{message}");
+        assert!(message.contains("the stiffness is singular"), "{message}");
+        assert!(refused.ends_with(&format!("step `Loose`: {message}")), "{refused}");
         assert!(s.model == model);
         assert!(s.result("Last").is_some() && s.result("PropPull").is_some() && s.result("Loose").is_none());
     }

@@ -66,8 +66,7 @@ fn bar() -> Model {
     let mut g = grid([6, 3, 3], ElementKind::Hex20, |q| [6.0 * q[0], q[1], 1.5 * q[2]]);
     let elastic = iso(1000.0, 0.3);
     g.define(elastic.clone(), Some(1.0), full(), Procedure::Static {});
-    let thermal =
-        Thermal { conductivity: Some(Directional::Isotropic(3.0)), expansion: Some(Directional::Isotropic(1e-4)), ..Thermal::default() };
+    let thermal = Thermal { conductivity: Some(Directional::Isotropic(3.0)), expansion: Some(Directional::Isotropic(1e-4)), ..Thermal::default() };
     let material = Material { elastic: Some(elastic), density: Some(1.0), thermal: Some(thermal), ..Material::default() };
     g.model.replace_material("Mat", material).unwrap();
     g.node_set("base", |q| near(q[0], 0.0));

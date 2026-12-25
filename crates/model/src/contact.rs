@@ -449,7 +449,10 @@ mod tests {
             c.validate().unwrap();
         }
         // A whole number is a length too, and no interference at all is one.
-        assert_eq!(of(serde_json::json!({"interference": 0})).unwrap().initial_penetration, InitialPenetration::Interference(Interference::Length(0.0)));
+        assert_eq!(
+            of(serde_json::json!({"interference": 0})).unwrap().initial_penetration,
+            InitialPenetration::Interference(Interference::Length(0.0))
+        );
         for bad in [
             serde_json::json!({"interference": "geometry"}),
             serde_json::json!({"interference": null}),

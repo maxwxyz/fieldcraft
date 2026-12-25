@@ -94,6 +94,20 @@ const DOF_WORDS: [&str; 6] = ["along X", "along Y", "along Z", "about X", "about
 /// support holds the rotations that go with a symmetry plane too.
 type Direction = ([u64; 3], bool);
 
+/// Sets of degrees of freedom, as [`crate::Dofs::bits`] writes them: bit i is degree of freedom
+/// i + 1. Along X, Y and Z.
+const TRANSLATIONS: u8 = 0b000_111;
+/// About X, Y and Z.
+const ROTATIONS: u8 = 0b111_000;
+/// All six.
+const ALL_DOFS: u8 = TRANSLATIONS | ROTATIONS;
+/// Those in the plane of a 2D model: along X and Y, and about Z.
+const IN_PLANE: u8 = 0b100_011;
+/// Those of an axisymmetric model with twist: also the circumferential displacement along Z.
+const IN_PLANE_WITH_TWIST: u8 = IN_PLANE | 0b000_100;
+/// The relative motion of the bounding planes of generalized plane strain: along Z, about X and Y.
+const BOUNDING_PLANES: u8 = 0b011_100;
+
 /// What a step's boundary conditions hold, without the values they give: the global degrees of
 /// freedom by node (bit i is degree of freedom i + 1) and the directions inclined to the axes
 /// (symmetry planes, frictionless and cylindrical supports).
@@ -101,6 +115,11 @@ type Direction = ([u64; 3], bool);
 struct Held {
     dofs: BTreeMap<u32, u8>,
     directions: BTreeMap<u32, BTreeSet<Direction>>,
+}
+
+/// Whether the results of `step` are proportional to its loads, so that they add.
+fn is_linear_static(step: &Step) -> bool {
+    matches!(step.procedure, Procedure::Static {})
 }
 
 impl Held {
@@ -169,10 +188,15 @@ impl Model {
         self.combinations.iter().filter(move |(_, c)| c.uses(step)).map(|(n, _)| format!("combination `{n}`"))
     }
 
+    /// The steps a combination may add, in the model's order.
+    pub fn linear_static_steps(&self) -> impl Iterator<Item = &Step> {
+        self.steps().iter().filter(|s| is_linear_static(s))
+    }
+
     /// Step `name`, which must be a linear static one.
     fn linear_static(&self, name: &str) -> Result<&Step> {
         let step = self.step(name).ok_or_else(|| Error::NotFound(format!("step `{}`", short(name))))?;
-        if !matches!(step.procedure, Procedure::Static {}) {
+        if !is_linear_static(step) {
             return Err(Error::Invalid(format!(
                 "step `{name}` is a {} step: only linear static steps are added (their results are proportional to their loads)",
                 step.procedure.name()
@@ -257,11 +281,11 @@ impl Model {
     fn point_dofs(&self, name: &str, model: u8) -> u8 {
         let coupled = self.couplings.values().filter(|c| c.reference_point == name).map(|c| match c.kind {
             // A translation of the coupled nodes takes the point's rotations along.
-            CouplingKind::Kinematic if c.dofs.bits() & 0b000_111 != 0 => c.dofs.bits() | 0b111_000,
+            CouplingKind::Kinematic if c.dofs.bits() & TRANSLATIONS != 0 => c.dofs.bits() | ROTATIONS,
             _ => c.dofs.bits(),
         });
-        let discrete = if self.discrete_users(|t| t.reference_point() == Some(name)).is_empty() { 0 } else { 0b111_111 };
-        let slice = if self.sections.values().any(|s| s.reference_point.as_deref() == Some(name)) { 0b011_100 } else { 0 };
+        let discrete = if self.discrete_users(|t| t.reference_point() == Some(name)).is_empty() { 0 } else { ALL_DOFS };
+        let slice = if self.sections.values().any(|s| s.reference_point.as_deref() == Some(name)) { BOUNDING_PLANES } else { 0 };
         coupled.fold(discrete, |all, dofs| all | dofs) & model | slice
     }
 
@@ -270,15 +294,15 @@ impl Model {
     /// of a 2D model, and those of a reference point that nothing acts on.
     fn held(&self, step: &Step, resolved: &Resolved, rotating: &BTreeSet<u32>) -> Result<Held> {
         let in_plane: u8 = match (resolved.is_planar(), resolved.twist) {
-            (false, _) => 0b111_111,
-            (true, false) => 0b100_011,
-            (true, true) => 0b100_111,
+            (false, _) => ALL_DOFS,
+            (true, false) => IN_PLANE,
+            (true, true) => IN_PLANE_WITH_TWIST,
         };
         let mut held = Held::default();
         for name in &step.boundary_conditions {
             let Some(bc) = self.boundary_conditions.get(name) else { continue };
             let point = bc.target().reference_point().map(|name| self.point_dofs(name, in_plane));
-            let exists = |node: u32| point.unwrap_or(if rotating.contains(&node) { in_plane } else { in_plane & 0b000_111 });
+            let exists = |node: u32| point.unwrap_or(if rotating.contains(&node) { in_plane } else { in_plane & TRANSLATIONS });
             for &node in resolved.target_nodes(bc.target()) {
                 held.dofs(node, bc.dofs().bits(), exists(node));
             }
@@ -288,7 +312,7 @@ impl Model {
                 for &node in resolved.target_nodes(target) {
                     let exists = exists(node);
                     if exists != 0 {
-                        held.direction(node, n, exists & 0b111_000 != 0, exists);
+                        held.direction(node, n, exists & ROTATIONS != 0, exists);
                     }
                 }
             }

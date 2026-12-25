@@ -147,7 +147,7 @@ const MAX_SETS: usize = 1000;
 const MAX_SCALE: f64 = crate::results::MAX_DEFORMATION_SCALE;
 
 fn solved_list(s: &Session) -> String {
-    let names: Vec<&str> = s.result_steps().map(|(n, _)| n).collect();
+    let names: Vec<&str> = s.result_names().map(|(n, _)| n).collect();
     if names.is_empty() { "no step is solved yet (solve.static, solve.frequency)".into() } else { format!("solved steps: {}", names.join(", ")) }
 }
 
@@ -905,7 +905,7 @@ pub(crate) fn nonlinear_frame<'a>(step: &str, r: &'a fieldcraft_solver::StaticRe
 }
 
 /// The sets `p.sets` names (at most [`MAX_SETS`]); none or an empty list (a form with none
-/// ticked): the sets the step's boundary conditions hold.
+/// ticked): the sets the step's boundary conditions hold (for a combination, those of its steps).
 pub(crate) fn reaction_sets(s: &Session, step: &str, p: &Value) -> Result<Vec<String>> {
     Ok(match p.get("sets").filter(|v| v.as_array().is_none_or(|a| !a.is_empty())) {
         Some(v) => {
@@ -919,10 +919,12 @@ pub(crate) fn reaction_sets(s: &Session, step: &str, p: &Value) -> Result<Vec<St
         }
         None => {
             let mut names: Vec<String> = s
-                .model
-                .step(step)
-                .map(|st| st.boundary_conditions.iter().filter_map(|bc| s.model.boundary_condition(bc)?.target().set().map(str::to_string)).collect())
-                .unwrap_or_default();
+                .steps_of(step)
+                .into_iter()
+                .filter_map(|name| s.model.step(name))
+                .flat_map(|st| &st.boundary_conditions)
+                .filter_map(|bc| s.model.boundary_condition(bc)?.target().set().map(str::to_string))
+                .collect();
             names.sort();
             names.dedup();
             names
@@ -990,11 +992,7 @@ fn export_vtu(s: &mut Session, p: &Value) -> Result<Value> {
         Some("pvd") => true,
         _ => return Err(EngineError::Params("`path` must end in .vtu (one file) or .pvd (a series of .vtu files)".into())),
     };
-    let r = match s.latest_result(&step) {
-        Some((_, false)) => return Err(EngineError::Params(format!("the model changed since step `{step}` was solved; solve it again"))),
-        Some((r, true)) => std::sync::Arc::clone(r),
-        None => return Err(EngineError::Params(format!("step `{step}` has no result; solve it first"))),
-    };
+    let r = super::path::current_result(s, &step)?;
     let frames = |n: usize, what: &str| -> Result<Vec<State>> {
         let last = n.checked_sub(1).ok_or_else(|| EngineError::Params(format!("step `{step}` has no {what}")))?;
         Ok(if series && !last_only { (0..n).map(State::Frame).collect() } else { vec![State::Frame(last)] })
@@ -1321,9 +1319,7 @@ fn export_csv(s: &mut Session, p: &Value) -> Result<Value> {
             let r = reactions(s, p)?;
             if r.get("stale").and_then(Value::as_bool).unwrap_or(false) {
                 let step = r.get("step").and_then(Value::as_str).unwrap_or_default();
-                return Err(EngineError::Params(format!(
-                    "the result of step `{step}` is stale (the model changed since it was solved); solve it again"
-                )));
+                return Err(EngineError::Params(s.stale_message(step)));
             }
             let mut r = r;
             crate::units::convert_reply("results.reactions", &mut r, crate::units::si(), &display)?;
@@ -1663,7 +1659,7 @@ mod tests {
         }
         s.execute("mesh.node.add", &json!({"label": 9999, "xyz": [50, 50, 50]})).unwrap();
         let e = s.execute("results.export.vtu", &json!({"step": "Load", "path": none})).unwrap_err().to_string();
-        assert!(e.contains("the model changed since step `Load` was solved"), "{e}");
+        assert!(e.contains("step `Load` is stale (the model changed since it was solved)"), "{e}");
         assert!(!dir.join("none.vtu").exists() && !dir.join("x.vtk").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }

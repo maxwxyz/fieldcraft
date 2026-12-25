@@ -2,7 +2,7 @@
 
 The import by chosen instants in #1696 is the right first step. One point is worth planning for now, because it affects how the interfaces are stored.
 
-**The default can miss the worst instant for stress.** `select: "peaks"` takes the instants where a single interface or the inertial load is largest. The highest stress can lie between them. A simple example: two force components act on the same critical spot with equal effect and follow cos t and sin t. Each peaks at 1.0. Their sum peaks at 1.41 halfway between, where neither component has its peak.
+**The default can miss the worst instant for stress.** `select: "peaks"` takes the instants where a single interface or the inertial load is largest. The highest stress can lie between them. A simple example: the forces of two interfaces stress the same critical spot equally and follow cos t and sin t. Each peaks at 1.0. Their sum peaks at 1.41 halfway between, where neither force has its peak.
 
 Solving all instants instead is expensive. On v0.11.0 (Linux x86_64) a static step with 23,409 nodes took me 4.7 s and six of them 24.1 s, because every step is factorised again.
 

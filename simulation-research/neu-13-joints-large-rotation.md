@@ -19,6 +19,34 @@ The warning is right. The result can be completely wrong:
 
 The guide keeps sliding along its original direction although it was turned.
 
+<details>
+<summary>Script for the turned guide</summary>
+
+Save as `case.json` and run `fieldcraft-cli run case.json --results`.
+
+```json
+[
+  {"command": "model.units", "params": {"system": "mm-t-s-N-MPa"}},
+  {"command": "mesh.block", "params": {"body": "Bar", "kind": "hex8", "corners": [[0, 0, 0], [200.0, 0, 0], [200.0, 20.0, 0], [0, 20.0, 0], [0, 0, 20.0], [200.0, 0, 20.0], [200.0, 20.0, 20.0], [0, 20.0, 20.0]], "divisions": [10, 2, 2], "faces": {"6": "root", "4": "tip"}}},
+  {"command": "model.set.create", "params": {"name": "all", "geometry": [{"body": "Bar"}]}},
+  {"command": "model.set.create", "params": {"name": "root", "geometry": [{"body": "Bar", "face": "root"}]}},
+  {"command": "model.material.create", "params": {"name": "Steel", "density": 7.85e-09, "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}}},
+  {"command": "model.section.create", "params": {"name": "S", "set": "all", "material": "Steel", "kind": {"type": "solid"}}},
+  {"command": "model.boundary_condition.create", "params": {"name": "clamp", "type": "fixed", "target": {"set": "root"}}},
+  {"command": "model.reference_point.create", "params": {"name": "A", "xyz": [0, 100, 0]}},
+  {"command": "model.reference_point.create", "params": {"name": "B", "xyz": [0, 100, 0]}},
+  {"command": "model.connector.create", "params": {"name": "Guide", "kind": "slider", "first": {"reference_point": "A"}, "second": {"reference_point": "B"}, "axis": [1, 0, 0], "axis2": [0, 1, 0]}},
+  {"command": "model.spring.create", "params": {"name": "kx", "type": "spring", "stiffness": 10, "first": {"reference_point": "B"}, "direction": {"dof": 1}}},
+  {"command": "model.spring.create", "params": {"name": "kz", "type": "spring", "stiffness": 10, "first": {"reference_point": "B"}, "direction": {"dof": 3}}},
+  {"command": "model.boundary_condition.create", "params": {"name": "turn", "type": "displacement", "target": {"reference_point": "A"}, "values": [0, 0, 0, 0, -1.5707963267948966, 0]}},
+  {"command": "model.load.create", "params": {"name": "P", "type": "force", "target": {"reference_point": "B"}, "vector": [100, 0, 0]}},
+  {"command": "model.step.create", "params": {"name": "T", "procedure": {"type": "nonlinear_static", "nonlinear_geometry": true}, "boundary_conditions": ["clamp", "turn"], "loads": ["P"]}},
+  {"command": "solve.nonlinear", "params": {"step": "T"}}
+]
+```
+
+</details>
+
 A hinge about a fixed axis at one point works. I turned a bar by 90° about a grounded hinge and got the exact end position (200 mm lever, displacement −200 and 200 mm, stress below 1e-8 MPa). That part uses the finite-rotation couplings that were added for kinematic couplings ([`docs/manual/structural/constraints-and-connectors.md:120-141`](https://github.com/tangency-labs/fieldcraft/blob/f1ce2d8e350b04dc3c6f005faf1569f04cce3efe/docs/manual/structural/constraints-and-connectors.md?plain=1#L120-L141)).
 
 ### What you need and why

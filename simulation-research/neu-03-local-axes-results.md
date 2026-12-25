@@ -10,10 +10,40 @@ I solved a tube with 20 mm inner and 40 mm outer radius under 10 MPa inner press
 
 | Point on the bore | stress_xx | stress_yy | stress_xy | Hoop stress |
 |---|---:|---:|---:|---:|
-| at 0° | | 16.672 MPa | | read from yy |
-| at 45° | 3.339 MPa | 3.339 MPa | −13.333 MPa | not shown, 16.672 MPa by hand |
+| at 0° | −9.993 MPa | 16.672 MPa | −0.003 MPa | 16.672 MPa, read from yy |
+| at 45° | 3.339 MPa | 3.339 MPa | −13.333 MPa | 16.672 MPa, only by hand |
 
-The solution is right. The number an engineer needs is just not there except at 0° and 90°. The same holds for a bore that is not parallel to a global axis, a sloped weld or an inclined plate.
+The solution is right. The number an engineer needs is not there as a stress component except at 0° and 90°. In this simple tube the largest principal stress happens to equal the hoop stress. That no longer holds with torsion, bending or a high axial stress, and the reply does not say which direction a principal stress has. The same holds for a bore that is not parallel to a global axis, a sloped weld or an inclined plate.
+
+<details>
+<summary>Script for the tube</summary>
+
+Save as `case.json` and run `fieldcraft-cli run case.json --results`.
+
+```json
+[
+  {"command": "model.units", "params": {"system": "mm-t-s-N-MPa"}},
+  {"command": "mesh.block", "params": {"body": "Tube", "kind": "hex20", "corners": [[20.0, 0, 0], [40.0, 0, 0], [0, 40.0, 0], [0, 20.0, 0], [20.0, 0, 10], [40.0, 0, 10], [0, 40.0, 10], [0, 20.0, 10]], "divisions": [12, 16, 1], "edges": [{"corners": [2, 3], "arc": {"center": [0, 0, 0]}}, {"corners": [1, 4], "arc": {"center": [0, 0, 0]}}, {"corners": [6, 7], "arc": {"center": [0, 0, 10]}}, {"corners": [5, 8], "arc": {"center": [0, 0, 10]}}], "faces": {"1": "bot", "2": "top", "3": "y0", "5": "x0", "6": "bore"}}},
+  {"command": "model.set.create", "params": {"name": "all", "geometry": [{"body": "Tube"}]}},
+  {"command": "model.set.create", "params": {"name": "bot", "geometry": [{"body": "Tube", "face": "bot"}]}},
+  {"command": "model.set.create", "params": {"name": "top", "geometry": [{"body": "Tube", "face": "top"}]}},
+  {"command": "model.set.create", "params": {"name": "y0", "geometry": [{"body": "Tube", "face": "y0"}]}},
+  {"command": "model.set.create", "params": {"name": "x0", "geometry": [{"body": "Tube", "face": "x0"}]}},
+  {"command": "model.set.create", "params": {"name": "bore", "geometry": [{"body": "Tube", "face": "bore"}]}},
+  {"command": "model.material.create", "params": {"name": "Steel", "density": 7.85e-09, "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}}},
+  {"command": "model.section.create", "params": {"name": "S", "set": "all", "material": "Steel", "kind": {"type": "solid"}}},
+  {"command": "model.boundary_condition.create", "params": {"name": "bbot", "type": "symmetry", "target": {"set": "bot"}, "plane": "z"}},
+  {"command": "model.boundary_condition.create", "params": {"name": "btop", "type": "symmetry", "target": {"set": "top"}, "plane": "z"}},
+  {"command": "model.boundary_condition.create", "params": {"name": "by0", "type": "symmetry", "target": {"set": "y0"}, "plane": "y"}},
+  {"command": "model.boundary_condition.create", "params": {"name": "bx0", "type": "symmetry", "target": {"set": "x0"}, "plane": "x"}},
+  {"command": "model.load.create", "params": {"name": "P", "type": "pressure", "set": "bore", "magnitude": 10.0}},
+  {"command": "model.step.create", "params": {"name": "Load", "procedure": {"type": "static"}, "boundary_conditions": ["bbot", "btop", "by0", "bx0"], "loads": ["P"]}},
+  {"command": "solve.static", "params": {"step": "Load"}},
+  {"command": "solve.probe", "params": {"step": "Load", "at": [[20.0, 0, 0], [14.14213562373095, 14.14213562373095, 0]]}}
+]
+```
+
+</details>
 
 ### What you need and why
 

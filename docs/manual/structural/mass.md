@@ -19,6 +19,7 @@ design or a scale to find a wrong density, thickness or unit before it reaches a
 | `complete` | whether every element is counted, once and with a density |
 | `without_density`, `without_section` | the elements left out: how many, and the labels of the first 100 |
 | `expected` | with `expected` given: the difference, the relative difference and `agrees` |
+| `design` | with a design open: its solid bodies beside their meshes |
 | `warnings` | what the sums leave out |
 
 **Sign of the products.** The tensor is the J of H = J ω, so its products are tensor components:
@@ -31,6 +32,13 @@ A point mass's `inertia` is given in the same order and sign. Textbooks often de
 **Expected mass.** `"expected": {"mass": 6.2e-4, "tolerance": 0.02}` compares the mass with a value
 in the display units; `tolerance` is a fraction of it (0.02 is 2 %). `agrees` is true when the mass
 is within it and the model is complete: a sum with something missing agrees with nothing.
+
+**Design.** With a design open, `design` has the volume and centroid of its solid bodies from the
+CAD geometry, and beside them the volume and centre of the elements that mesh each body
+(`mesh_volume`, `mesh_center_of_mass`), with `volume_difference` as a fraction of the design's and
+the `center_distance`. The design's mass is its volume times the density of the body's elements in
+the model (their mean, when the body has several materials), so it checks the mesh and not the
+density. The bodies that are meshed are also summed, and `without_mesh` names the others.
 
 ## What is counted
 

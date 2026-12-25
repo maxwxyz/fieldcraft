@@ -64,6 +64,7 @@ fn a_steel_block_weighs_what_it_should_without_a_step() {
     close(&r["inertia_about"], &corner, 1e-12);
     assert_eq!((&r["complete"], &r["elements"], &r["warnings"]), (&json!(true), &json!(40), &json!([])));
     assert_eq!((&r["units"]["mass"], &r["units"]["length"]), (&json!("t"), &json!("mm")));
+    assert!(r.get("design").is_none(), "no design is open");
     assert_eq!(s.model, before, "the command only reads");
 }
 
@@ -154,19 +155,23 @@ fn sections_bodies_and_point_masses_are_listed_apart() {
     }
 }
 
+fn open(commands: Value) -> (crate::tests::TempDir, Session) {
+    let bytes = fieldcraft_geometry::script_design(&json!({ "commands": commands }).to_string()).unwrap();
+    let (dir, path) = crate::tests::design_file(&bytes);
+    let mut s = Session::default();
+    s.execute("geometry.open", &json!({"path": path})).unwrap();
+    (dir, s)
+}
+
 /// Two instances of a part weigh the same, apart.
 #[test]
 fn part_instances_are_listed_apart() {
-    let script = r#"{"commands": [
+    let (_dir, mut s) = open(json!([
         {"command": "component.create", "params": {"name": "Jaw"}},
         {"command": "solid.box", "params": {"length": 10, "width": 4, "height": 2, "body_name": "B"}},
         {"command": "component.activate", "params": {"component": "root"}},
         {"command": "occurrence.copy", "params": {"component": "Jaw", "translate": [100, 0, 0]}}
-    ]}"#;
-    let bytes = fieldcraft_geometry::script_design(script).unwrap();
-    let (_dir, path) = crate::tests::design_file(&bytes);
-    let mut s = Session::default();
-    s.execute("geometry.open", &json!({"path": path})).unwrap();
+    ]));
     s.execute("mesh.hex.generate", &json!({"size": 2})).unwrap();
     s.execute("model.material.create", &json!({"name": "Steel", "density": 7.85e-9})).unwrap();
     let all: Vec<u32> = s.model.elements().keys().copied().collect();
@@ -180,6 +185,51 @@ fn part_instances_are_listed_apart() {
     for g in groups {
         close(&g["mass"], &[7.85e-9 * 80.0], 1e-12);
     }
+}
+
+/// Beside an open design: a box the mesh fills, a ball it does not quite, and a body with no mesh.
+#[test]
+fn the_design_stands_beside_its_mesh() {
+    let (_dir, mut s) = open(json!([
+        {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 200, "width": 20, "height": 20, "body_name": "Bar"}},
+        {"command": "solid.sphere", "params": {"center": [100, 10, 60], "radius": 10, "body_name": "Ball", "operation": "new"}},
+        {"command": "solid.box", "params": {"corner": [0, 0, 100], "length": 5, "width": 5, "height": 5, "body_name": "Spare", "operation": "new"}},
+    ]));
+    s.execute("mesh.hex.generate", &json!({"body": "Bar", "size": 10})).unwrap();
+    s.execute("mesh.tet.generate", &json!({"body": "Ball", "size": 4})).unwrap();
+    s.execute("model.material.create", &json!({"name": "Steel", "density": 7.85e-9})).unwrap();
+    s.execute("model.material.create", &json!({"name": "Glass"})).unwrap();
+    section(&mut s, "Bar", "Steel");
+    section(&mut s, "Ball", "Glass");
+
+    // Without a density there is a volume to compare and no mass.
+    let r = mass(&mut s, json!({}));
+    let ball = &r["design"]["bodies"][1];
+    assert_eq!((&ball["name"], &ball["mass"], &ball["mesh_mass"], &r["design"]["mass"]), (&json!("Ball"), &Value::Null, &Value::Null, &Value::Null));
+    assert!(ball["volume_difference"].as_f64().unwrap() < 0.0, "{ball}");
+
+    s.execute("model.material.edit", &json!({"name": "Glass", "density": 2.5e-9})).unwrap();
+    let r = mass(&mut s, json!({"by": "section"}));
+    let d = &r["design"];
+    assert_eq!(d["without_mesh"], json!(["Spare"]));
+    let (bar, ball) = (&d["bodies"][0], &d["bodies"][1]);
+    close(&bar["volume"], &[80_000.0], 1e-9);
+    close(&bar["mass"], &[6.28e-4], 1e-9);
+    close(&bar["center_of_mass"], &[100.0, 10.0, 10.0], 1e-9);
+    for key in ["volume_difference", "mass_difference", "center_distance"] {
+        assert!(bar[key].as_f64().unwrap().abs() < 1e-9, "{key}: {bar}");
+    }
+    let sphere = 4.0 / 3.0 * std::f64::consts::PI * 1000.0;
+    close(&ball["volume"], &[sphere], 1e-6);
+    close(&ball["mass"], &[2.5e-9 * sphere], 1e-6);
+    // Flat faces inside the sphere: lighter, by a few percent at this size.
+    let lighter = ball["mass_difference"].as_f64().unwrap();
+    assert!((-0.1..-1e-3).contains(&lighter), "{ball}");
+    close(&ball["mesh_mass"], &[ball["mass"].as_f64().unwrap() * (1.0 + lighter)], 1e-9);
+    // Together: the design's sum, and the mesh's, which is the model's mass.
+    close(&d["mass"], &[6.28e-4 + 2.5e-9 * sphere], 1e-6);
+    close(&d["mesh_mass"], &[r["mass"].as_f64().unwrap()], 1e-12);
+    close(&d["mesh_center_of_mass"], &numbers(&r["center_of_mass"]), 1e-12);
 }
 
 #[test]
@@ -233,7 +283,7 @@ fn what_is_missing_is_named_and_counted() {
 fn model_check_names_a_missing_density_under_gravity_and_spin() {
     for load in [
         json!({"type": "gravity", "acceleration": [0, 0, -9810]}),
-        json!({"type": "centrifugal", "axis_point": [0, 0, 0], "axis": [1, 0, 0], "angular_velocity": 100}),
+        json!({"type": "centrifugal", "point": [0, 0, 0], "axis": [1, 0, 0], "angular_velocity": 100}),
     ] {
         let mut s = steel_block();
         s.execute("model.material.edit", &json!({"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}})).unwrap();

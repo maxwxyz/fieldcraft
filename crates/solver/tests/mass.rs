@@ -12,7 +12,9 @@ mod common;
 
 use common::{grid, iso};
 use fieldcraft_model::*;
-use fieldcraft_solver::{FrequencyOptions, Limits, MassBy, MassKind, ModelMass, RigidMass, model_mass, solve_frequency};
+use fieldcraft_solver::{
+    FrequencyOptions, ImplicitDynamicOptions, Limits, MassBy, MassKind, ModelMass, RigidMass, model_mass, solve_frequency, solve_implicit_dynamic,
+};
 
 type Vec3 = [f64; 3];
 type Mat3 = [[f64; 3]; 3];
@@ -525,6 +527,69 @@ fn point_masses_are_counted_apart_and_in_the_total() {
     let total = mass(&model).total;
     assert_eq!((total.axis(), total.mass(), total.center()), ([1.0, 2.0, 6.0], 3.0, [1.0, 2.0, 3.0]));
     assert_eq!(total.inertia_about([0.0; 3])[0][0], 2.0 * 9.0 + 6.0 * 4.0);
+}
+
+/// Elements of every kind in one model, their labels interleaved, in 3D and in a plane: the sum is
+/// taken in the solver's order whatever the labels, so it is the frequency solve's to the bit.
+#[test]
+fn a_mixed_model_weighs_the_same_in_a_frequency_solve() {
+    let beam = SectionKind::Beam { profile: BeamProfile::Rectangle { width: 0.02, height: 0.03 }, orientation: [0.0, 0.0, 1.0] };
+    let rod = SectionKind::Rod { area: 1e-4 };
+    let weight = |model: &mut Model, node: u32| {
+        model.add_set("tip", Set { nodes: vec![node], ..Set::default() }).unwrap();
+        model.add_mass("tip", PointMass { target: Target::Set("tip".into()), mass: Some(Mass::Isotropic(0.7)), inertia: None }).unwrap();
+    };
+
+    let mut model = Model::default();
+    let block = grid([1, 1, 1], ElementKind::Hex8, |p| [0.3 * p[0], 0.2 * p[1], 0.1 * p[2]]);
+    let corner = |p: Vec3| block.nodes_where(|x| x == p)[0];
+    for (l, n) in block.model.nodes() {
+        model.set_node(*l, n.xyz).unwrap();
+    }
+    model.set_element(5, ElementKind::Hex8, block.model.element(1).unwrap().nodes.clone()).unwrap();
+    let (a, b, c, d) = (corner([1.0, 0.0, 0.0]), corner([1.0, 1.0, 0.0]), corner([1.0, 1.0, 1.0]), corner([1.0, 0.0, 1.0]));
+    model.set_node(100, [0.7, 0.0, 0.03]).unwrap();
+    model.set_node(101, [0.7, 0.2, 0.0]).unwrap();
+    model.set_node(102, [0.9, 0.1, 0.4]).unwrap();
+    model.set_element(2, ElementKind::Quad4, vec![a, 100, 101, b]).unwrap();
+    model.set_element(1, ElementKind::Beam2, vec![100, 102]).unwrap();
+    model.set_element(7, ElementKind::Rod2, vec![101, 102]).unwrap();
+    model.set_element(3, ElementKind::Rod2, vec![c, 102]).unwrap();
+    model.set_element(6, ElementKind::Rod2, vec![d, 102]).unwrap();
+    material(&mut model, "Steel", Some(RHO));
+    material(&mut model, "Light", Some(2700.0));
+    section(&mut model, "z_block", vec![5], "Light", SectionKind::Solid {});
+    section(&mut model, "plate", vec![2], "Steel", SectionKind::Shell { thickness: 0.004, offset: 0.3, points: 5 });
+    section(&mut model, "beam", vec![1], "Steel", beam);
+    section(&mut model, "rods", vec![3, 6, 7], "Steel", rod);
+    weight(&mut model, 102);
+    same_as_frequency(&model, FREE);
+
+    let mut model = Model::default();
+    for (l, x, y) in [(1, 0.0, 0.0), (2, 0.3, 0.0), (3, 0.3, 0.2), (4, 0.0, 0.2), (5, 0.8, 0.1)] {
+        model.set_node(l, [x, y, 0.0]).unwrap();
+    }
+    model.set_element(9, ElementKind::Quad4, vec![1, 2, 3, 4]).unwrap();
+    model.set_element(2, ElementKind::Beam2, vec![2, 5]).unwrap();
+    model.set_element(4, ElementKind::Rod2, vec![3, 5]).unwrap();
+    material(&mut model, "Steel", Some(RHO));
+    section(&mut model, "sheet", vec![9], "Steel", SectionKind::PlaneStress { thickness: 0.01 });
+    section(&mut model, "beam", vec![2], "Steel", beam);
+    section(&mut model, "rod", vec![4], "Steel", rod);
+    weight(&mut model, 5);
+    same_as_frequency(&model, [true, true, false, false, false, true]);
+}
+
+/// An implicit dynamic step names the same mass.
+#[test]
+fn an_implicit_dynamic_step_has_the_same_mass() {
+    let mut model = steel(grid([2, 1, 1], ElementKind::Hex8, |p| [0.2 * p[0], 0.02 * p[1], 0.02 * p[2]]).model, SectionKind::Solid {});
+    model.add_step(Step::new("Drop", Procedure::ImplicitDynamic(ImplicitDynamic::new(1e-3, 1e-4))), None).unwrap();
+    for kind in [MassKind::Consistent, MassKind::Lumped] {
+        let options = ImplicitDynamicOptions { mass: kind, ..ImplicitDynamicOptions::default() };
+        let got = solve_implicit_dynamic(&model, None, &options, &Limits::default()).unwrap();
+        assert_eq!(got.total_mass, model_mass(&model, None, kind).unwrap().total.mass(), "{kind:?}");
+    }
 }
 
 /// What cannot be counted is named and left out, and the sum says it is not complete.

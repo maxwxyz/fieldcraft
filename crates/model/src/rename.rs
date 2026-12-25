@@ -7,9 +7,10 @@
 //! materials by sections and fluid domains; reference points by
 //! couplings, boundary conditions, loads, point masses and springs; boundary conditions and
 //! loads by the steps they are active in; steps by the nonlinear steps whose imperfection is one
-//! of their buckling modes and by the combinations that add them; fluid domains by fluid steps; datum planes by the partitions that
-//! cut by them; amplitudes by the loads and boundary conditions that follow them (whose own
-//! renames carry the attachment along). Partitions are not renamed: their cut faces are named after them.
+//! of their buckling modes and by the combinations that add them; fluid domains by fluid steps;
+//! datum planes by the partitions that cut by them; amplitudes by the loads and boundary
+//! conditions that follow them (whose own renames carry the attachment along). Partitions are not
+//! renamed: their cut faces are named after them.
 
 use std::collections::BTreeMap;
 

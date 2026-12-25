@@ -1,8 +1,8 @@
 //! Mass, centre of mass and inertia tensor of a model, from the elements' mass matrices.
 //!
-//! One calculation for every place that names these values: a frequency solve
-//! ([`crate::solve_frequency`], from its mesh) and the mass check before a solve
-//! ([`model_mass`], from the model, with no step and no elastic constants).
+//! One calculation, [`model_mass`], for every place that names these values: the mass check before
+//! a solve, with no step and no elastic constants, a frequency step ([`crate::solve_frequency`])
+//! and an implicit dynamic step ([`crate::solve_implicit_dynamic`]).
 //!
 //! **Rigid-body mass.** The kinetic energy of an element in a rigid motion, a translation t and a
 //! rotation θ about a point p, is ½ [t θ] G [t θ]ᵀ with G = Rᵀ M R, where M is the element's mass
@@ -36,11 +36,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use fieldcraft_fem::beam::BeamSection;
 use fieldcraft_fem::dense::Matrix;
 use fieldcraft_fem::element::{Formulation, Solid};
+use fieldcraft_fem::frame::{Vec3, cross, dot, scale, sub};
 use fieldcraft_fem::plane::{Plane, Theory};
-use fieldcraft_fem::shell::ShellSection;
+use fieldcraft_fem::rotation::{IDENTITY as AXES, Mat3};
 use fieldcraft_fem::truss::Truss;
 use fieldcraft_fem::{DofKind, DofSet};
 use fieldcraft_model::linalg::symmetric_eigen;
@@ -48,25 +48,12 @@ use fieldcraft_model::{Elastic, ElementKind, Extent, Material, Model, SectionKin
 use fieldcraft_parallel as parallel;
 
 use crate::analysis::{GRAIN, MassKind, ROUND};
-use crate::system::{Mesh, Section, Structural, StructuralKernel, diagonal, translation_kinds};
+use crate::system::{Mesh, Section, Structural, StructuralKernel, diagonal, line_sections, translation_kinds};
 use crate::{Error, Result};
-
-type Vec3 = [f64; 3];
-type Mat3 = [[f64; 3]; 3];
-
-const AXES: Mat3 = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-}
 
 /// The displacement of the point at `x` from the axis under a unit rotation about axis `a`.
 pub(crate) fn rotated(a: usize, x: Vec3) -> Vec3 {
     AXES.get(a).map_or([0.0; 3], |e| cross(*e, x))
-}
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 /// The rigid-body mass of a body about a point: G = Rᵀ M R of the module docs.
@@ -109,6 +96,11 @@ impl RigidMass {
             coupling: std::array::from_fn(|d| std::array::from_fn(|a| turned[a][d])),
             inertia: std::array::from_fn(|a| std::array::from_fn(|b| if a == b { trace - second[a][a] } else { -second[a][b] })),
         }
+    }
+
+    /// A point of mass `mass` at `center`, or a body of which nothing else is known.
+    pub fn at_point(mass: f64, center: Vec3) -> RigidMass {
+        RigidMass { at: center, axis: [mass; 3], mass, ..RigidMass::default() }
     }
 
     pub fn mass(&self) -> f64 {
@@ -218,6 +210,15 @@ impl RigidMass {
     }
 }
 
+impl std::iter::Sum for RigidMass {
+    fn sum<I: Iterator<Item = RigidMass>>(parts: I) -> RigidMass {
+        parts.fold(RigidMass::default(), |mut all, part| {
+            all.add(&part);
+            all
+        })
+    }
+}
+
 /// What an element is, for its mass.
 #[derive(Debug, Clone, Copy)]
 enum Body {
@@ -262,25 +263,23 @@ fn element(kind: ElementKind, xyz: &[Vec3], body: &Body, mass: MassKind) -> fiel
     let at = xyz.first().copied().unwrap_or_default();
     let on_axis = [0.0, at[1], 0.0];
     let from = |p: Vec3| -> Vec<Vec3> { xyz.iter().map(|x| sub(*x, p)).collect() };
-    // Mass matrices of one unknown per node.
-    let scalar = |consistent: fieldcraft_fem::Result<Matrix>, lumped: &dyn Fn() -> fieldcraft_fem::Result<Vec<f64>>| match mass {
-        MassKind::Consistent => consistent,
-        MassKind::Lumped => Ok(diagonal(&lumped()?)),
-    };
+    let lumped = mass == MassKind::Lumped;
     Ok(match body {
         Body::Solid => {
             let e = Solid::new(kind, xyz, Formulation::Full)?;
-            let (m, first, second) = moments(&scalar(e.mass(1.0), &|| e.lumped_mass(1.0))?, &from(at));
+            let matrix = if lumped { diagonal(&e.lumped_mass(1.0)?) } else { e.mass(1.0)? };
+            let (m, first, second) = moments(&matrix, &from(at));
             RigidMass::of_body(at, m, first, &second)
         }
         Body::Truss { area } => {
             let e = Truss::new(kind, xyz)?;
-            let (m, first, second) = moments(&scalar(e.mass(1.0, *area), &|| e.lumped_mass(1.0, *area))?, &from(at));
+            let matrix = if lumped { diagonal(&e.lumped_mass(1.0, *area)?) } else { e.mass(1.0, *area)? };
+            let (m, first, second) = moments(&matrix, &from(at));
             RigidMass::of_body(at, m, first, &second)
         }
         Body::Plane(theory) => {
             let e = Plane::new(kind, xyz, Formulation::Full, *theory)?;
-            let matrix = scalar(e.mass(1.0), &|| e.lumped_mass(1.0))?;
+            let matrix = if lumped { diagonal(&e.lumped_mass(1.0)?) } else { e.mass(1.0)? };
             match theory.extent() {
                 Extent::Thickness(h) => {
                     let (m, first, mut second) = moments(&matrix, &from(at));
@@ -360,8 +359,7 @@ fn six_dof(m: &Matrix, at: Vec3, x: &[Vec3], normal: Option<Vec3>) -> RigidMass 
 
 /// The part of a rotation about the unit vector `normal`.
 fn drilling_part(rotation: Vec3, normal: Vec3) -> Vec3 {
-    let along = rotation[0] * normal[0] + rotation[1] * normal[1] + rotation[2] * normal[2];
-    normal.map(|n| along * n)
+    scale(normal, dot(rotation, normal))
 }
 
 /// A point mass at `at`, on the `translations` its model has; their mean is its mass.
@@ -397,45 +395,8 @@ fn finite(m: RigidMass) -> Result<RigidMass> {
     if m.is_finite() { Ok(m) } else { Err(Error::Invalid("the mass or inertia of the model is not finite".into())) }
 }
 
-/// The rigid-body mass of a solver mesh: that of [`model_mass`]'s total for the same model, bit
-/// for bit.
-pub(crate) fn mesh_mass(mesh: &Mesh, mass: MassKind) -> Result<RigidMass> {
-    let mut total = RigidMass::default();
-    let solids = |i: usize| {
-        let e = mesh.elements.get(i).ok_or_else(index)?;
-        let body = e.theory.map_or(Body::Solid, Body::Plane);
-        let rho = density(e.label, e.density)?;
-        Ok(element(e.kind, &e.xyz, &body, mass).map_err(|err| Error::element(e.label, err))?.times(rho))
-    };
-    in_order(mesh.elements.len(), solids, |_, part| total.add(part))?;
-    let trusses = |i: usize| {
-        let t = mesh.trusses.get(i).ok_or_else(index)?;
-        let rho = density(t.label, t.density)?;
-        Ok(element(t.kind, &t.xyz, &Body::Truss { area: t.area }, mass).map_err(|err| Error::element(t.label, err))?.times(rho))
-    };
-    in_order(mesh.trusses.len(), trusses, |_, part| total.add(part))?;
-    let structural = |i: usize| {
-        let s = mesh.structural.get(i).ok_or_else(index)?;
-        let rho = density(s.label, s.density)?;
-        Ok(element(s.kind, &s.xyz, &Body::Structural(s.section), mass).map_err(|err| Error::element(s.label, err))?.times(rho))
-    };
-    in_order(mesh.structural.len(), structural, |_, part| total.add(part))?;
-    for p in &mesh.discrete.masses {
-        let dofs = p.translations.iter().map(|t| t.0).chain(p.rotations.iter().map(|r| r.1));
-        let Some((slot, _)) = dofs.into_iter().next().and_then(|d| mesh.layout.locate(d)) else { continue };
-        let mut axis = [0.0; 3];
-        for (dof, m) in &p.translations {
-            if let Some(v) = mesh.kind(*dof).and_then(DofKind::direction).and_then(|d| axis.get_mut(d)) {
-                *v = *m;
-            }
-        }
-        total.add(&point(mesh.slot_xyz(slot)?, axis, p.inertia, mesh.translation_kinds()));
-    }
-    finite(total)
-}
-
 /// M r of the drilling inertia of the shells, for unit rotations r about X, Y and Z: what the
-/// assembled mass matrix has of a rigid rotation and [`mesh_mass`] leaves out. Over the full
+/// assembled mass matrix has of a rigid rotation and [`model_mass`] leaves out. Over the full
 /// vectors of the mesh; `None` without shells.
 pub(crate) fn drilling_products(mesh: &Mesh, mass: MassKind) -> Result<Option<[Vec<f64>; 3]>> {
     let shells: Vec<&Structural> = mesh.structural.iter().filter(|s| matches!(s.section, Section::Shell(_))).collect();
@@ -458,7 +419,7 @@ pub(crate) fn drilling_products(mesh: &Mesh, mass: MassKind) -> Result<Option<[V
     in_order(shells.len(), forces, |i, forces| {
         let Some(s) = shells.get(i) else { return };
         for (products, force) in out.iter_mut().zip(forces) {
-            for (node, f) in s.nodes.iter().zip(force.chunks_exact(6)) {
+            for (node, f) in s.nodes.iter().zip(force.as_chunks::<6>().0) {
                 for (d, v) in f.iter().enumerate() {
                     if let Some(x) = DofKind::from_direction(d).and_then(|k| mesh.layout.dof(*node, k)).and_then(|dof| products.get_mut(dof)) {
                         *x += v;
@@ -471,7 +432,7 @@ pub(crate) fn drilling_products(mesh: &Mesh, mass: MassKind) -> Result<Option<[V
 }
 
 /// What the elements of a model are grouped by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MassBy {
     Section,
@@ -511,8 +472,8 @@ pub struct ModelMass {
     /// The volume of every element with a section.
     pub volume: f64,
     pub elements: usize,
-    /// By [`MassBy`], in name order, the elements of no name last; empty when not asked for.
-    pub groups: Vec<ElementGroup>,
+    /// For each [`MassBy`] asked for, in name order, the elements of no name last.
+    pub groups: BTreeMap<MassBy, Vec<ElementGroup>>,
     pub points: Vec<PointMasses>,
     /// Elements whose material has no density or is missing, by material.
     pub without_density: BTreeMap<String, Vec<u32>>,
@@ -531,20 +492,11 @@ impl ModelMass {
     }
 }
 
-/// The order a solver mesh keeps its elements in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Class {
-    Continuum,
-    Truss,
-    Structural,
-}
-
 /// A section of the model, for its elements' mass.
 struct Carrier<'a> {
     name: &'a str,
     material: &'a str,
     density: Option<f64>,
-    class: Class,
     body: Body,
 }
 
@@ -553,43 +505,33 @@ struct Carrier<'a> {
 const UNIT_ELASTIC: Elastic = Elastic::Isotropic { young: 1.0, poisson: 0.0 };
 
 fn carrier<'a>(name: &'a str, section: &'a fieldcraft_model::Section, material: Option<&Material>) -> Result<Carrier<'a>> {
+    let theory = section.formulation.beam_theory;
     let elastic = material.and_then(|m| m.elastic.as_ref()).unwrap_or(&UNIT_ELASTIC);
-    let bad = |e: fieldcraft_fem::Error| Error::Invalid(format!("section `{name}`: {e}"));
-    let shell = |thickness: f64, offset: f64| {
-        ShellSection::new(thickness, offset, elastic).or_else(|_| ShellSection::new(thickness, offset, &UNIT_ELASTIC)).map_err(bad)
-    };
-    let (class, body) = match &section.kind {
-        SectionKind::Shell { thickness, offset, .. } => (Class::Structural, Body::Structural(Section::Shell(shell(*thickness, *offset)?))),
-        SectionKind::AxisymmetricShell { thickness } => (Class::Structural, Body::Structural(Section::AxiShell(shell(*thickness, 0.0)?))),
-        SectionKind::Beam { profile, orientation } => {
-            let theory = section.formulation.beam_theory;
-            let beam = BeamSection::new(profile, elastic, theory).or_else(|_| BeamSection::new(profile, &UNIT_ELASTIC, theory)).map_err(bad)?;
-            (Class::Structural, Body::Structural(Section::Beam { section: beam, orientation: *orientation }))
-        }
-        SectionKind::Rod { area } => (Class::Truss, Body::Truss { area: *area }),
+    let structural = Section::of(&section.kind, elastic, theory).or_else(|_| Section::of(&section.kind, &UNIT_ELASTIC, theory));
+    let body = match (structural.map_err(|e| Error::Invalid(format!("section `{name}`: {e}")))?, &section.kind) {
+        (Some(structural), _) => Body::Structural(structural),
+        (None, SectionKind::Rod { area }) => Body::Truss { area: *area },
         // The bounding planes of generalized plane strain have no mass, wherever they turn about.
-        kind => (Class::Continuum, Theory::from_section(kind, [0.0; 2]).map_or(Body::Solid, Body::Plane)),
+        (None, kind) => Theory::from_section(kind, [0.0; 2]).map_or(Body::Solid, Body::Plane),
     };
-    Ok(Carrier { name, material: &section.material, density: material.and_then(|m| m.density), class, body })
+    Ok(Carrier { name, material: &section.material, density: material.and_then(|m| m.density), body })
 }
 
-/// The name each element is grouped under.
-fn names<'a>(model: &'a Model, by: MassBy) -> BTreeMap<u32, &'a str> {
+/// The geometry body each element meshes.
+fn bodies(model: &Model) -> BTreeMap<u32, &str> {
     let tags = model.classification();
-    let bodies = tags.elements().iter().filter_map(|(label, t)| Some((*label, t.region.and_then(|r| tags.entity(r))?.body.as_str())));
-    match by {
-        MassBy::Section => BTreeMap::new(),
-        MassBy::Body => bodies.collect(),
-        MassBy::Instance => {
-            let mut of: BTreeMap<&str, &str> = BTreeMap::new();
-            for i in model.instances() {
-                for b in &i.bodies {
-                    of.entry(b).or_insert(if i.path.is_empty() { &i.id } else { &i.path });
-                }
-            }
-            bodies.filter_map(|(label, body)| Some((label, *of.get(body)?))).collect()
+    tags.elements().iter().filter_map(|(label, t)| Some((*label, t.region.and_then(|r| tags.entity(r))?.body.as_str()))).collect()
+}
+
+/// The part instance of each body.
+fn instances(model: &Model) -> BTreeMap<&str, &str> {
+    let mut of = BTreeMap::new();
+    for i in model.instances() {
+        for b in &i.bodies {
+            of.entry(b.as_str()).or_insert(if i.path.is_empty() { i.id.as_str() } else { i.path.as_str() });
         }
     }
+    of
 }
 
 /// The mass, centre and inertia of a model from its mesh, sections and densities, with no step and
@@ -597,20 +539,13 @@ fn names<'a>(model: &'a Model, by: MassBy) -> BTreeMap<u32, &'a str> {
 /// result and left out of the sum ([`ModelMass::is_complete`]).
 ///
 /// An element the solver could not integrate either (turned inside out, degenerate) is an error.
-pub fn model_mass(model: &Model, by: Option<MassBy>, mass: MassKind) -> Result<ModelMass> {
+pub fn model_mass(model: &Model, by: &[MassBy], mass: MassKind) -> Result<ModelMass> {
     fieldcraft_model::progress::check()?;
     let sections: Vec<Carrier<'_>> = model.sections().iter().map(|(name, s)| carrier(name, s, model.material(&s.material))).collect::<Result<_>>()?;
     let revolves = model.sections().values().any(|s| s.kind.extent() == Some(Extent::Revolved));
     let planar = model.sections().values().any(|s| s.kind.extent().is_some());
-    if revolves {
-        let refused = model.sections().values().find_map(|s| match s.kind {
-            SectionKind::Rod { .. } => Some("trusses"),
-            SectionKind::Beam { .. } => Some("beams"),
-            _ => None,
-        });
-        if let Some(what) = refused.or_else(|| (!model.masses().is_empty()).then_some("point masses")) {
-            return Err(Error::NotSupported(format!("{what} in axisymmetric models")));
-        }
+    if revolves && let Some(what) = line_sections(model).or_else(|| (!model.masses().is_empty()).then_some("point masses")) {
+        return Err(Error::NotSupported(format!("{what} in axisymmetric models")));
     }
     let mut out = ModelMass::default();
     // Each element once, in the first section by name that has it.
@@ -629,13 +564,12 @@ pub fn model_mass(model: &Model, by: Option<MassBy>, mass: MassKind) -> Result<M
     out.fluid_cells = fluid.iter().filter(|l| !owner.contains_key(l)).count();
     out.elements = owner.len();
 
-    // In the order of a solver mesh, so the sums are its sums.
-    let mut items: Vec<(Class, u32, &Carrier<'_>)> = owner.iter().filter_map(|(l, i)| sections.get(*i).map(|c| (c.class, *l, c))).collect();
-    items.sort_by_key(|(class, label, _)| (*class, *label));
-    let named = by.map(|by| names(model, by));
-    let mut groups: BTreeMap<Option<&str>, ElementGroup> = BTreeMap::new();
+    let items: Vec<(u32, &Carrier<'_>)> = owner.iter().filter_map(|(l, i)| Some((*l, sections.get(*i)?))).collect();
+    let bodies = if by.iter().any(|by| *by != MassBy::Section) { bodies(model) } else { BTreeMap::new() };
+    let instances = instances(model);
+    let mut groups: BTreeMap<MassBy, BTreeMap<Option<&str>, ElementGroup>> = by.iter().map(|by| (*by, BTreeMap::new())).collect();
     let compute = |i: usize| {
-        let (_, label, carrier) = items.get(i).ok_or_else(index)?;
+        let (label, carrier) = items.get(i).ok_or_else(index)?;
         let e = model.element(*label).ok_or_else(|| Error::Invalid(format!("element {label} is missing")))?;
         let xyz: Vec<Vec3> = e
             .nodes
@@ -650,16 +584,22 @@ pub fn model_mass(model: &Model, by: Option<MassBy>, mass: MassKind) -> Result<M
         };
         element(e.kind, &xyz, &body, mass).map_err(|err| Error::element(*label, err))
     };
+    let mut without_density: BTreeMap<&str, Vec<u32>> = BTreeMap::new();
     in_order(items.len(), compute, |i, part| {
-        let Some((_, label, carrier)) = items.get(i) else { return };
+        let Some((label, carrier)) = items.get(i) else { return };
         let weighed = carrier.density.map(|rho| part.times(rho));
         out.volume += part.mass;
         match &weighed {
             Some(m) => out.total.add(m),
-            None => out.without_density.entry(carrier.material.to_string()).or_default().push(*label),
+            None => without_density.entry(carrier.material).or_default().push(*label),
         }
-        if let Some(named) = &named {
-            let name = if by == Some(MassBy::Section) { Some(carrier.name) } else { named.get(label).copied() };
+        for (by, groups) in &mut groups {
+            let body = || bodies.get(label).copied();
+            let name = match by {
+                MassBy::Section => Some(carrier.name),
+                MassBy::Body => body(),
+                MassBy::Instance => body().and_then(|b| instances.get(b).copied()),
+            };
             let group = groups.entry(name).or_default();
             group.elements += 1;
             group.volume += part.mass;
@@ -669,9 +609,8 @@ pub fn model_mass(model: &Model, by: Option<MassBy>, mass: MassKind) -> Result<M
             }
         }
     })?;
-    for labels in out.without_density.values_mut() {
-        labels.sort_unstable();
-    }
+
+    out.without_density = without_density.into_iter().map(|(name, labels)| (name.to_string(), labels)).collect();
 
     let translations = translation_kinds(planar, false);
     let mut copies = 0usize;
@@ -686,17 +625,15 @@ pub fn model_mass(model: &Model, by: Option<MassBy>, mass: MassKind) -> Result<M
         }
         let axis = m.mass.map_or([0.0; 3], fieldcraft_model::Mass::components);
         let inertia = fieldcraft_model::discrete::inertia_matrix(m.inertia.unwrap_or_default());
-        let mut sum = RigidMass::default();
-        for at in &at {
-            let one = point(*at, axis, inertia, translations);
-            sum.add(&one);
-            out.total.add(&one);
-        }
-        out.points.push(PointMasses { name: name.clone(), nodes: at.len(), mass: finite(sum)? });
+        let parts = || at.iter().map(|at| point(*at, axis, inertia, translations));
+        parts().for_each(|one| out.total.add(&one));
+        out.points.push(PointMasses { name: name.clone(), nodes: at.len(), mass: finite(parts().sum())? });
     }
-    let unnamed = groups.remove(&None);
-    let named = groups.into_iter().map(|(name, g)| ElementGroup { name: name.map(str::to_string), ..g });
-    out.groups = named.chain(unnamed).collect();
+    let listed = |mut groups: BTreeMap<Option<&str>, ElementGroup>| {
+        let unnamed = groups.remove(&None);
+        groups.into_iter().map(|(name, g)| ElementGroup { name: name.map(str::to_string), ..g }).chain(unnamed).collect()
+    };
+    out.groups = groups.into_iter().map(|(by, groups)| (by, listed(groups))).collect();
     if !out.volume.is_finite() {
         return Err(Error::Invalid("the volume of the model is not finite".into()));
     }

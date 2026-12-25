@@ -85,7 +85,7 @@ use fieldcraft_parallel as parallel;
 use crate::analysis::{Assembled, GRAIN, MassKind, Setup, Stats, assemble, budget, factor_error, factor_raw, pattern, reduction, split};
 use crate::cholesky::FactorError;
 use crate::constraints::Reduction;
-use crate::mass::mesh_mass;
+use crate::mass::model_mass;
 use crate::sparse::Csr;
 use crate::system::{Mesh, loads, refuse_contact};
 use crate::{Error, Limits, Result};
@@ -277,7 +277,7 @@ pub fn solve_implicit_dynamic(model: &Model, step: Option<&str>, options: &Impli
     drop(cdq);
     let damped = cq.val.iter().any(|v| *v != 0.0);
     let cd = cd.val.iter().any(|v| *v != 0.0).then_some(cd);
-    let total_mass = mesh_mass(&mesh, options.mass)?.mass();
+    let total_mass = model_mass(model, &[], options.mass)?.total.mass();
 
     // The initial state: undeformed, with the step's initial velocities.
     let mut u = vec![0.0; neq];

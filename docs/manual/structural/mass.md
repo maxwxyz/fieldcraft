@@ -33,12 +33,13 @@ A point mass's `inertia` is given in the same order and sign. Textbooks often de
 in the display units; `tolerance` is a fraction of it (0.02 is 2 %). `agrees` is true when the mass
 is within it and the model is complete: a sum with something missing agrees with nothing.
 
-**Design.** With a design open, `design` has the volume and centroid of its solid bodies from the
-CAD geometry, and beside them the volume and centre of the elements that mesh each body
-(`mesh_volume`, `mesh_center_of_mass`), with `volume_difference` as a fraction of the design's and
-the `center_distance`. The design's mass is its volume times the density of the body's elements in
+**Design.** With a design open, `design` has the volume, mass and centre of its solid bodies from the
+CAD geometry, and beside them those of the elements that mesh each body (`mesh_volume`,
+`mesh_mass`, `mesh_center_of_mass`), with `volume_difference` and `mass_difference` as fractions of the
+design's and the `center_distance`. The design's mass is its volume times the density of the body's elements in
 the model (their mean, when the body has several materials), so it checks the mesh and not the
-density. The bodies that are meshed are also summed, and `without_mesh` names the others.
+density. Without a density there is a volume to compare and no mass or centre. The bodies that are
+meshed are also summed, and `without_mesh` names the others.
 
 ## What is counted
 
@@ -65,8 +66,9 @@ An element of mass matrix M moved by the rigid motion R q, q the three translati
 rotations about a point, has the kinetic energy ½ q̇ᵀ (Rᵀ M R) q̇. The 6 × 6 matrix Rᵀ M R holds the
 mass, the first moments and the inertia tensor about the point (Cook et al. 2002, ch. 11; Meriam &
 Kraige, app. B). The values are therefore those of the mass matrices the solvers use, with the
-element's own quadrature, and [`solve.frequency`](frequency.md) reports its total mass, centre and
-inertia from the same calculation: the two agree to the last digit. With `"mass": "lumped"` they are
+element's own quadrature. [`solve.frequency`](frequency.md) takes its total mass, centre and inertia,
+and [`solve.implicit_dynamic`](implicit-dynamics.md) its total mass, from this calculation, so they
+agree to the last digit. With `"mass": "lumped"` they are
 those of the lumped matrices, whose mass is at the nodes: the same mass, usually with more inertia,
 and an offset shell with its centre at the nodes.
 

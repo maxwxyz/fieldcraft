@@ -3,6 +3,7 @@
 use fieldcraft_fem::ElementType;
 use fieldcraft_fem::beam::BeamForces;
 use fieldcraft_fem::element::{Extrapolation, extrapolation};
+use fieldcraft_fem::frame::sub;
 use fieldcraft_fem::pipe::PipeStress;
 use fieldcraft_fem::plane::Theory;
 use fieldcraft_fem::quadrature::Rule;
@@ -18,7 +19,7 @@ use crate::constraints::{Budget, Reduction, connector_rows, coupling_rows, suppo
 use crate::cyclic::Sector;
 use crate::eigen::{Operator, Wanted, lanczos};
 use crate::ldlt::{Kind, Symmetric};
-use crate::mass::{drilling_products, mesh_mass, rotated};
+use crate::mass::{drilling_products, model_mass, rotated};
 use crate::sparse::{Csr, ElementMatrix, NodeGraph, Scatter};
 use crate::system::{
     InitialState, Mesh, StructuralKernel, add_thermal_loads, inelastic_warnings, kind_block, kind_spread, loads, pipe_pressures, prescribed,
@@ -202,13 +203,13 @@ pub struct FrequencyResult {
     /// The coupled reference points' names and labels.
     pub reference_points: Vec<(String, u32)>,
     pub modes: Vec<Mode>,
-    /// Mass of the model.
+    /// Mass of the model. This, its centre and its inertia are [`crate::model_mass`]'s.
     pub total_mass: f64,
     pub stats: Stats,
     pub warnings: Vec<String>,
     /// Total translational mass along each axis (`r_dᵀ M r_d`, for X, Y, Z).
     pub total_mass_axis: [f64; 3],
-    /// Centre of mass computed from the assembled mass matrix.
+    /// Centre of mass.
     pub center_of_mass: [f64; 3],
     /// Total rotational moments of inertia `[I_xx, I_yy, I_zz]` about [`Self::center_of_mass`].
     pub total_inertia: [f64; 3],
@@ -932,7 +933,7 @@ pub fn solve_frequency(model: &Model, step: Option<&str>, options: &FrequencyOpt
         Some(Theory::Axisymmetric) => [false, true, false, false, mesh.twist, false],
         Some(_) => [true, true, false, false, false, true],
     };
-    let body = mesh_mass(&mesh, options.mass)?;
+    let body = model_mass(model, &[], options.mass)?.total;
     let total_mass = body.mass();
     let center_of_mass = body.center();
     let inertia = body.inertia_about(center_of_mass);
@@ -944,16 +945,13 @@ pub fn solve_frequency(model: &Model, step: Option<&str>, options: &FrequencyOpt
     let mut mr_full: Vec<Vec<f64>> = vec![vec![0.0; m.n]; 6];
     let mut motion = vec![0.0; m.n];
     for (d, products) in mr_full.iter_mut().enumerate().filter(|(d, _)| rigid[*d]) {
-        for (dof, u) in motion.iter_mut().enumerate() {
-            *u = 0.0;
-            let Some((slot, kind)) = mesh.layout.locate(dof) else { continue };
-            let Some(along) = kind.direction() else { continue };
-            *u = if d < 3 || along >= 3 {
-                f64::from(along == d)
-            } else {
-                let p = mesh.slot_xyz(slot)?;
-                rotated(d - 3, [p[0] - center_of_mass[0], p[1] - center_of_mass[1], p[2] - center_of_mass[2]])[along]
-            };
+        for slot in 0..mesh.layout.slots() {
+            let turned = if d < 3 { [0.0; 3] } else { rotated(d - 3, sub(mesh.slot_xyz(slot)?, center_of_mass)) };
+            for (dof, kind) in mesh.layout.range(slot).zip(mesh.layout.kinds(slot).iter()) {
+                if let (Some(u), Some(along)) = (motion.get_mut(dof), kind.direction()) {
+                    *u = if along == d { 1.0 } else { turned.get(along).copied().unwrap_or(0.0) };
+                }
+            }
         }
         m.mul(&motion, products);
     }

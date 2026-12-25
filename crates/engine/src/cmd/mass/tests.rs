@@ -2,6 +2,7 @@ use fieldcraft_model::units::{DisplaySystem, Preset, Quantity};
 use serde_json::{Value, json};
 
 use crate::Session;
+use crate::cmd::datum::tests::scripted;
 
 /// A block mesh of `size` at `at`, tagged as `body`.
 fn block(s: &mut Session, body: &str, kind: &str, at: [f64; 3], size: [f64; 3], divisions: [u32; 3]) {
@@ -155,18 +156,10 @@ fn sections_bodies_and_point_masses_are_listed_apart() {
     }
 }
 
-fn open(commands: Value) -> (crate::tests::TempDir, Session) {
-    let bytes = fieldcraft_geometry::script_design(&json!({ "commands": commands }).to_string()).unwrap();
-    let (dir, path) = crate::tests::design_file(&bytes);
-    let mut s = Session::default();
-    s.execute("geometry.open", &json!({"path": path})).unwrap();
-    (dir, s)
-}
-
 /// Two instances of a part weigh the same, apart.
 #[test]
 fn part_instances_are_listed_apart() {
-    let (_dir, mut s) = open(json!([
+    let (_dir, mut s) = scripted(json!([
         {"command": "component.create", "params": {"name": "Jaw"}},
         {"command": "solid.box", "params": {"length": 10, "width": 4, "height": 2, "body_name": "B"}},
         {"command": "component.activate", "params": {"component": "root"}},
@@ -190,7 +183,7 @@ fn part_instances_are_listed_apart() {
 /// Beside an open design: a box the mesh fills, a ball it does not quite, and a body with no mesh.
 #[test]
 fn the_design_stands_beside_its_mesh() {
-    let (_dir, mut s) = open(json!([
+    let (_dir, mut s) = scripted(json!([
         {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 200, "width": 20, "height": 20, "body_name": "Bar"}},
         {"command": "solid.sphere", "params": {"center": [100, 10, 60], "radius": 10, "body_name": "Ball", "operation": "new"}},
         {"command": "solid.box", "params": {"corner": [0, 0, 100], "length": 5, "width": 5, "height": 5, "body_name": "Spare", "operation": "new"}},

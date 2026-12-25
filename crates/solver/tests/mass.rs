@@ -11,13 +11,14 @@
 mod common;
 
 use common::{grid, iso};
+use fieldcraft_fem::dense::det3;
+use fieldcraft_fem::rotation::{Mat3, apply, mul};
 use fieldcraft_model::*;
 use fieldcraft_solver::{
     FrequencyOptions, ImplicitDynamicOptions, Limits, MassBy, MassKind, ModelMass, RigidMass, model_mass, solve_frequency, solve_implicit_dynamic,
 };
 
 type Vec3 = [f64; 3];
-type Mat3 = [[f64; 3]; 3];
 
 const PI: f64 = std::f64::consts::PI;
 const RHO: f64 = 7850.0;
@@ -41,10 +42,6 @@ fn cuboid(m: f64, [a, b, c]: Vec3) -> Vec3 {
     [m * (b * b + c * c) / 12.0, m * (a * a + c * c) / 12.0, m * (a * a + b * b) / 12.0]
 }
 
-fn rotate(q: &Mat3, x: Vec3) -> Vec3 {
-    std::array::from_fn(|i| (0..3).map(|k| q[i][k] * x[k]).sum())
-}
-
 /// A turn about Z, then one about X: the columns are the turned X, Y and Z, and the first has no
 /// zero component.
 fn skew() -> Mat3 {
@@ -52,7 +49,7 @@ fn skew() -> Mat3 {
     let z = [[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]];
     let (c, s) = (12.0 / 13.0, 5.0 / 13.0);
     let x = [[1.0, 0.0, 0.0], [0.0, c, -s], [0.0, s, c]];
-    std::array::from_fn(|i| std::array::from_fn(|j| (0..3).map(|k| x[i][k] * z[k][j]).sum()))
+    mul(&x, &z)
 }
 
 #[track_caller]
@@ -103,7 +100,7 @@ fn append(model: &mut Model, part: &Model) {
 }
 
 fn mass(model: &Model) -> ModelMass {
-    model_mass(model, None, MassKind::Consistent).unwrap()
+    model_mass(model, &[], MassKind::Consistent).unwrap()
 }
 
 /// The values a frequency solve gives are the mass check's, bit for bit, with either mass matrix.
@@ -113,7 +110,7 @@ fn same_as_frequency(model: &Model, free: [bool; 6]) {
     let mut m = model.clone();
     m.add_step(Step::new("Modes", Procedure::Frequency { modes: 2, min_hz: None, max_hz: None }), None).unwrap();
     for kind in [MassKind::Consistent, MassKind::Lumped] {
-        let want = model_mass(model, None, kind).unwrap().total;
+        let want = model_mass(model, &[], kind).unwrap().total;
         let got = solve_frequency(&m, None, &FrequencyOptions { mass: kind, shift: None }, &Limits::default()).unwrap();
         let j = want.inertia_about(want.center());
         assert_eq!((got.total_mass, got.center_of_mass), (want.mass(), want.center()), "{kind:?}");
@@ -145,22 +142,20 @@ fn a_block_has_the_closed_form_mass_and_inertia_wherever_it_is() {
 
         let origin = [1e5, -3e5, 2e5];
         let far = |p: Vec3| {
-            let r = rotate(&q, at(p));
+            let r = apply(&q, &at(p));
             [0, 1, 2].map(|k| origin[k] + r[k])
         };
         let model = steel(grid([4, 2, 2], kind, far).model, SectionKind::Solid {});
         let want = turned(cuboid(m, size), &q);
         assert!(want[0][1].abs() > 0.1 * want[0][0] && want[1][2].abs() > 0.1 * want[0][0], "the products are not zero: {want:?}");
-        let c = rotate(&q, [0.1, 0.01, 0.01]);
+        let c = apply(&q, &[0.1, 0.01, 0.01]);
         // The nodes themselves are rounded to 6e-11 m there, 3e-9 of the 20 mm side.
         check(&mass(&model).total, m, [0, 1, 2].map(|k| origin[k] + c[k]), &want, 1e-8);
         let p = mass(&model).total.principal().unwrap();
         let d = cuboid(m, size);
         assert!((0..3).all(|k| (p.moments[k] - d[k]).abs() < 1e-8 * d[2]), "{p:?} for {d:?}");
         assert!((0..3).all(|k| (p.axes[0][k].abs() - q[k][0].abs()).abs() < 1e-7), "the block's own X: {p:?}");
-        let det = p.axes[0][0] * (p.axes[1][1] * p.axes[2][2] - p.axes[1][2] * p.axes[2][1])
-            - p.axes[0][1] * (p.axes[1][0] * p.axes[2][2] - p.axes[1][2] * p.axes[2][0])
-            + p.axes[0][2] * (p.axes[1][0] * p.axes[2][1] - p.axes[1][1] * p.axes[2][0]);
+        let det = det3(&p.axes);
         assert!((det - 1.0).abs() < 1e-12, "a right-handed set: {det}");
         same_as_frequency(&straight, FREE);
     }
@@ -194,12 +189,12 @@ fn a_block_in_two_sections_is_the_block() {
     material(&mut model, "Same", Some(RHO));
     section(&mut model, "left", left, "Steel", SectionKind::Solid {});
     section(&mut model, "right", right, "Same", SectionKind::Solid {});
-    let two = model_mass(&model, Some(MassBy::Section), MassKind::Consistent).unwrap();
+    let two = model_mass(&model, &[MassBy::Section], MassKind::Consistent).unwrap();
     assert_eq!((&two.total, two.volume, two.elements), (&one.total, one.volume, 16));
-    let names: Vec<_> = two.groups.iter().map(|g| (g.name.as_deref(), g.elements)).collect();
+    let names: Vec<_> = two.groups[&MassBy::Section].iter().map(|g| (g.name.as_deref(), g.elements)).collect();
     assert_eq!(names, [(Some("left"), 4), (Some("right"), 12)]);
     let m = one.total.mass();
-    for (g, share, x) in [(&two.groups[0], 0.25, 0.025), (&two.groups[1], 0.75, 0.125)] {
+    for (g, (share, x)) in two.groups[&MassBy::Section].iter().zip([(0.25, 0.025), (0.75, 0.125)]) {
         check(&g.mass, share * m, [x, 0.01, 0.01], &diagonal(cuboid(share * m, [share * 0.2, 0.02, 0.02])), 1e-13);
         assert!((g.volume - share * one.volume).abs() < 1e-13 * one.volume);
     }
@@ -299,7 +294,7 @@ fn plate(kind: ElementKind, [a, b]: [f64; 2], n: u32, q: &Mat3) -> Model {
     let at = |i: u32, j: u32| 1 + i + (n + 1) * j;
     for j in 0..=n {
         for i in 0..=n {
-            model.set_node(at(i, j), rotate(q, [a * f64::from(i) / f64::from(n), b * f64::from(j) / f64::from(n), 0.0])).unwrap();
+            model.set_node(at(i, j), apply(q, &[a * f64::from(i) / f64::from(n), b * f64::from(j) / f64::from(n), 0.0])).unwrap();
         }
     }
     for j in 0..n {
@@ -328,7 +323,7 @@ fn a_shell_plate_has_its_thickness_at_its_offset() {
     for kind in [ElementKind::Quad4, ElementKind::Tri3] {
         for offset in [0.0, 0.5, -0.5, 0.2] {
             let model = steel(plate(kind, [a, b], 4, &q), SectionKind::Shell { thickness: t, offset, points: 5 });
-            let center = rotate(&q, [a / 2.0, b / 2.0, -offset * t]);
+            let center = apply(&q, &[a / 2.0, b / 2.0, -offset * t]);
             check(&mass(&model).total, m, center, &turned(cuboid(m, [a, b, t]), &q), 1e-12);
             same_as_frequency(&model, FREE);
         }
@@ -420,12 +415,12 @@ fn rods_count_their_area() {
     for kind in [ElementKind::Rod2, ElementKind::Rod3] {
         let mut model = Model::default();
         for (i, s) in [0.0, 1.0, 0.5].iter().take(kind.node_count()).enumerate() {
-            model.set_node(i as u32 + 1, rotate(&q, [s * l, 0.0, 0.0])).unwrap();
+            model.set_node(i as u32 + 1, apply(&q, &[s * l, 0.0, 0.0])).unwrap();
         }
         model.set_element(1, kind, (1..=kind.node_count() as u32).collect()).unwrap();
         let model = steel(model, SectionKind::Rod { area });
         let d = m * l * l / 12.0;
-        check(&mass(&model).total, m, rotate(&q, [l / 2.0, 0.0, 0.0]), &turned([0.0, d, d], &q), 1e-13);
+        check(&mass(&model).total, m, apply(&q, &[l / 2.0, 0.0, 0.0]), &turned([0.0, d, d], &q), 1e-13);
     }
 }
 
@@ -462,17 +457,13 @@ fn a_ball_converges_with_the_order_of_its_elements() {
     let m = RHO * 4.0 / 3.0 * PI * radius * radius * radius;
     let inertia = 0.4 * m * radius * radius;
     for (kind, order) in [(ElementKind::Hex8, 2.0), (ElementKind::Tet4, 2.0), (ElementKind::Hex20, 4.0), (ElementKind::Tet10, 4.0)] {
-        let lacks: Vec<[f64; 2]> = [2, 4, 8]
-            .iter()
-            .map(|n| {
-                let total = mass(&steel(ball(kind, radius, *n), SectionKind::Solid {})).total;
-                let (c, j) = (total.center(), total.inertia_about(total.center()));
-                assert!(c.iter().all(|v| v.abs() < 1e-4 * radius), "{kind:?} {c:?}");
-                [1.0 - total.mass() / m, 1.0 - j[0][0] / inertia]
-            })
-            .collect();
-        for k in 0..2 {
-            let error = [lacks[0][k], lacks[1][k], lacks[2][k]];
+        let lacks = [2, 4, 8].map(|n| {
+            let total = mass(&steel(ball(kind, radius, n), SectionKind::Solid {})).total;
+            let (c, j) = (total.center(), total.inertia_about(total.center()));
+            assert!(c.iter().all(|v| v.abs() < 1e-4 * radius), "{kind:?} {c:?}");
+            (1.0 - total.mass() / m, 1.0 - j[0][0] / inertia)
+        });
+        for error in [lacks.map(|l| l.0), lacks.map(|l| l.1)] {
             assert!(error[0] > error[1] && error[1] > error[2] && error[2] > 0.0, "{kind:?}: {error:?}");
             let measured = (error[1] / error[2]).log2();
             assert!((measured - order).abs() < 0.1, "{kind:?}: order {measured} for {order} ({error:?})");
@@ -588,7 +579,7 @@ fn an_implicit_dynamic_step_has_the_same_mass() {
     for kind in [MassKind::Consistent, MassKind::Lumped] {
         let options = ImplicitDynamicOptions { mass: kind, ..ImplicitDynamicOptions::default() };
         let got = solve_implicit_dynamic(&model, None, &options, &Limits::default()).unwrap();
-        assert_eq!(got.total_mass, model_mass(&model, None, kind).unwrap().total.mass(), "{kind:?}");
+        assert_eq!(got.total_mass, model_mass(&model, &[], kind).unwrap().total.mass(), "{kind:?}");
     }
 }
 
@@ -602,13 +593,14 @@ fn elements_without_density_or_section_are_named() {
     material(&mut model, "Glue", None);
     section(&mut model, "a", vec![1, 2], "Steel", SectionKind::Solid {});
     section(&mut model, "b", vec![3], "Glue", SectionKind::Solid {});
-    let got = model_mass(&model, Some(MassBy::Section), MassKind::Consistent).unwrap();
+    let got = model_mass(&model, &[MassBy::Section], MassKind::Consistent).unwrap();
     assert!(!got.is_complete());
     assert_eq!(got.without_section, [4]);
     assert_eq!(got.without_density.iter().collect::<Vec<_>>(), [(&"Glue".to_string(), &vec![3])]);
     assert!((got.total.mass() - 2.0 * quarter).abs() < 1e-13 * quarter);
     assert!((got.volume - 3.0 * quarter / RHO).abs() < 1e-13 * got.volume, "the glue's volume counts");
-    assert_eq!((got.groups[1].without_density, got.groups[1].mass.mass()), (1, 0.0));
+    let glue = &got.groups[&MassBy::Section][1];
+    assert_eq!((glue.without_density, glue.mass.mass()), (1, 0.0));
 
     // An element of two sections is one element, in the first by name.
     section(&mut model, "c", vec![2, 4], "Steel", SectionKind::Solid {});
@@ -634,7 +626,7 @@ fn mass_needs_a_density_and_a_sound_mesh_only() {
     let e = model.element(2).unwrap().clone();
     let flipped = [4, 5, 6, 7, 0, 1, 2, 3].map(|k| e.nodes[k]).to_vec();
     model.set_element(2, ElementKind::Hex8, flipped).unwrap();
-    let error = model_mass(&steel(model, SectionKind::Solid {}), None, MassKind::Consistent).unwrap_err().to_string();
+    let error = model_mass(&steel(model, SectionKind::Solid {}), &[], MassKind::Consistent).unwrap_err().to_string();
     assert!(error.starts_with("element 2:"), "{error}");
 }
 

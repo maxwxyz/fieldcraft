@@ -5,6 +5,7 @@
 //! (the control channel's `engine.execute`, MCP, scripts) still get the reply's JSON.
 
 use egui::{RichText, vec2};
+use serde::Deserialize as _;
 use serde_json::{Map, Value};
 
 use crate::browser::{self, Def};
@@ -115,13 +116,12 @@ pub fn known(command: &str, v: &Value, units: &DisplaySystem) -> Option<String> 
             ))
         }
         "model.mass" => {
-            let of = |key: &str, q| v[key].as_f64().map(|x| with_unit(number(x), unit(q, Some(units)).as_deref()));
             let expected = v["expected"]["relative_difference"].as_f64().map(|d| match v["expected"]["agrees"].as_bool() {
                 Some(true) => ", as expected".to_string(),
                 _ => format!(", {} from the expected mass", percent(d)),
             });
             let missing = if v["complete"] == false { ", not complete" } else { "" };
-            of("mass", Quantity::Mass).map(|m| format!("mass {m}{missing}{}", expected.unwrap_or_default()))
+            amount(&v["mass"], Quantity::Mass, units).map(|m| format!("mass {m}{missing}{}", expected.unwrap_or_default()))
         }
         "interaction.contact.find" => {
             Some(format!("{} among {}", plural(count("touching") as u64, "touching pair"), plural(v["parts"].as_u64().unwrap_or(0), "part")))
@@ -1262,7 +1262,7 @@ fn solve_summary(ui: &mut egui::Ui, t: &Tokens, v: &Value, units: Option<&Displa
     }
     grid_tables(ui, t, m, units, &place, &mut shown);
     shown.push("warnings");
-    warning_lines(ui, m);
+    warning_lines(ui, "fc_reply_solve_warning", m);
     // The rest: the solver's internals (equations, factor entries, Lanczos vectors…) and lists.
     let rest: serde_json::Map<String, Value> = m
         .iter()
@@ -1278,11 +1278,16 @@ fn solve_summary(ui: &mut egui::Ui, t: &Tokens, v: &Value, units: Option<&Displa
 }
 
 /// A line for each of a reply's `warnings`.
-fn warning_lines(ui: &mut egui::Ui, m: &Map<String, Value>) {
+fn warning_lines(ui: &mut egui::Ui, id: &str, m: &Map<String, Value>) {
     for (i, x) in m.get("warnings").and_then(Value::as_array).into_iter().flatten().enumerate() {
         let text = inline(x).unwrap_or_else(|| crate::context::value_text(x));
-        kit::check_status_line(ui, &format!("fc_reply_solve_warning:{i}"), &text, kit::CheckStatus::Warning);
+        kit::check_status_line(ui, &format!("{id}:{i}"), &text, kit::CheckStatus::Warning);
     }
+}
+
+/// The number `v` as a quantity `q` in `units`.
+fn amount(v: &Value, q: Quantity, units: &DisplaySystem) -> Option<String> {
+    v.as_f64().map(|x| with_unit(number(x), unit(q, Some(units)).as_deref()))
 }
 
 /// A fraction as a signed percentage: `+1.29 %`.
@@ -1294,43 +1299,44 @@ fn percent(fraction: f64) -> String {
 /// design's bodies, the groups asked for and the point masses, a table each.
 fn mass_summary(ui: &mut egui::Ui, t: &Tokens, v: &Value, units: &DisplaySystem) {
     let Some(m) = v.as_object() else { return };
-    let numbers = |x: &Value| serde_json::from_value::<Vec<f64>>(x.clone()).ok();
-    let one = |x: &Value, q| x.as_f64().map(|f| with_unit(number(f), unit(q, Some(units)).as_deref()));
-    let several = |c: &[f64], scale: f64, q| with_unit(components(c, scale), unit(q, Some(units)).as_deref());
+    let numbers = |x: &Value| Vec::<f64>::deserialize(x).ok();
+    let several = |c: &[f64], q| with_unit(components(c, 0.0), unit(q, Some(units)).as_deref());
     let row = |ui: &mut egui::Ui, label: &str, text: Option<String>| {
         if let Some(text) = text {
             kit::value_row(ui, label, &text);
         }
     };
-    row(ui, "Mass", one(&v["mass"], Quantity::Mass));
-    row(ui, "Volume", one(&v["volume"], Quantity::Volume));
-    row(ui, "Centre of mass", numbers(&v["center_of_mass"]).map(|c| several(&c, 0.0, Quantity::Length)));
+    row(ui, "Mass", amount(&v["mass"], Quantity::Mass, units));
+    row(ui, "Volume", amount(&v["volume"], Quantity::Volume, units));
+    row(ui, "Centre of mass", numbers(&v["center_of_mass"]).map(|c| several(&c, Quantity::Length)));
     for (key, moments, products) in
         [("inertia", "Ixx, Iyy, Izz", "Ixy, Ixz, Iyz"), ("inertia_about", "Ixx, Iyy, Izz about the point", "Ixy, Ixz, Iyz about the point")]
     {
         if let Some(j) = numbers(&v[key]).filter(|j| j.len() == 6) {
-            row(ui, moments, Some(several(&j[..3], 0.0, Quantity::RotaryInertia)));
-            row(ui, products, Some(several(&j[3..], 0.0, Quantity::RotaryInertia)));
+            row(ui, moments, Some(several(&j[..3], Quantity::RotaryInertia)));
+            row(ui, products, Some(several(&j[3..], Quantity::RotaryInertia)));
         }
     }
-    row(ui, "Principal moments", numbers(&v["principal_inertia"]).map(|c| several(&c, 0.0, Quantity::RotaryInertia)));
+    row(ui, "Principal moments", numbers(&v["principal_inertia"]).map(|c| several(&c, Quantity::RotaryInertia)));
     let expected = &v["expected"];
-    if let (Some(mass), Some(d)) = (one(&expected["mass"], Quantity::Mass), expected["relative_difference"].as_f64()) {
+    if let (Some(mass), Some(d)) = (amount(&expected["mass"], Quantity::Mass, units), expected["relative_difference"].as_f64()) {
         let agrees = expected["agrees"] == true;
         let status = if agrees { kit::CheckStatus::Ok } else { kit::CheckStatus::Error };
         let word = if agrees { "Agrees with" } else { "Differs from" };
         kit::check_status_line(ui, "fc_reply_mass_expected", &format!("{word} the expected {mass}: {}", percent(d)), status);
     }
-    warning_lines(ui, m);
+    warning_lines(ui, "fc_reply_mass_warning", m);
     let cell = |x: Option<String>| x.unwrap_or_else(|| "—".into());
     let name = |x: &Value| x["name"].as_str().unwrap_or("(none)").to_string();
     let center = |x: &Value| cell(numbers(&x["center_of_mass"]).map(|c| components(&c, 0.0)));
-    let mass = format!("Mass [{}]", units.symbol(Quantity::Mass));
-    let at = format!("Centre [{}]", units.symbol(Quantity::Length));
-    let list = |x: &Value| x.as_array().filter(|a| !a.is_empty()).cloned();
+    let heading = |label: &str, q| titled(label, unit(q, Some(units)).as_deref());
+    let (mass, at) = (heading("Mass", Quantity::Mass), heading("Centre", Quantity::Length));
+    fn list(x: &Value) -> Option<&Vec<Value>> {
+        x.as_array().filter(|a| !a.is_empty())
+    }
     if let Some(bodies) = list(&v["design"]["bodies"]) {
         let headings = ["Body", "Design", "Mesh", "Difference"];
-        list_table(ui, t, "fc_reply_mass_design", &format!("Volume of the design [{}]", units.symbol(Quantity::Volume)), &headings, &bodies, |x| {
+        list_table(ui, t, "fc_reply_mass_design", &heading("Volume of the design", Quantity::Volume), &headings, bodies, |x| {
             let volume = |key: &str| cell(x[key].as_f64().map(number));
             vec![name(x), volume("volume"), volume("mesh_volume"), cell(x["volume_difference"].as_f64().map(percent))]
         });
@@ -1341,12 +1347,12 @@ fn mass_summary(ui: &mut egui::Ui, t: &Tokens, v: &Value, units: &DisplaySystem)
             Some("instance") => "Part instances",
             _ => "Sections",
         };
-        list_table(ui, t, "fc_reply_mass_groups", title, &["Name", &mass, &at], &groups, |x| {
+        list_table(ui, t, "fc_reply_mass_groups", title, &["Name", &mass, &at], groups, |x| {
             vec![name(x), cell(x["mass"].as_f64().map(number)), center(x)]
         });
     }
     if let Some(points) = list(&v["point_masses"]) {
-        list_table(ui, t, "fc_reply_mass_points", "Point masses", &["Name", "Nodes", &mass, &at], &points, |x| {
+        list_table(ui, t, "fc_reply_mass_points", "Point masses", &["Name", "Nodes", &mass, &at], points, |x| {
             vec![name(x), cell(x["nodes"].as_u64().map(count)), cell(x["mass"].as_f64().map(number)), center(x)]
         });
     }

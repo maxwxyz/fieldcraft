@@ -121,6 +121,8 @@
 //! active set chatters is cut back. With contact the force scale of the convergence test is that
 //! of the converged states, the loads and the current state, not the largest force of every
 //! trial: a trial state can press a body deep into another before the active set settles.
+//! An interference fit grows with the load factor like the loads and is held by the steps that
+//! continue from the one that applied it ([`crate::contact::interference`]).
 //!
 //! Element forces and tangents are computed in parallel and added in label order, so results are
 //! the same bit for bit on any number of threads.
@@ -840,6 +842,11 @@ impl Problem<'_> {
         external
     }
 
+    /// The share of contact `i`'s interference fit applied at load factor λ.
+    fn interference(&self, i: usize, lambda: f64) -> f64 {
+        contact::interference::applied(self.contact0.get(i).map_or(0.0, |c| c.interference), lambda)
+    }
+
     /// The forces at displacements `u` and load factor λ, and the tangent (symmetric part of the
     /// load stiffness included) when `tangent`.
     /// `contact` is each contact's state at the last converged increment (augmented Lagrange
@@ -863,7 +870,9 @@ impl Problem<'_> {
         let mut states = Vec::with_capacity(self.contacts.len());
         for (i, c) in self.contacts.iter().enumerate() {
             let empty = contact::Committed::default();
-            states.push(c.evaluate(self.mesh, u, reference, contact.get(i).unwrap_or(&empty), band, tangent, &mut internal, &mut blocks)?);
+            let from = contact.get(i).unwrap_or(&empty);
+            let interference = self.interference(i, lambda);
+            states.push(c.evaluate(self.mesh, u, reference, from, interference, band, tangent, &mut internal, &mut blocks)?);
         }
         let linear_k_seeded = blocks.is_empty() && self.mesh_tangent.linear().is_some();
         let mut k = tangent.then(|| {
@@ -1405,7 +1414,8 @@ impl Run<'_> {
 
     /// The augmented Lagrangian loop of a converged increment (Uzawa: the contacts' multipliers
     /// take the converged pressures, and the increment is solved again from its solution) until
-    /// the gaps are within [`contact::GAP_TOLERANCE`] ([`Interface::augmentation_error`]), at
+    /// the gaps are within [`contact::GAP_TOLERANCE`] ([`Interface::augmentation_error`]) and
+    /// interference fits are pressed to the force tolerance ([`Interface::interference_error`]), at
     /// most [`contact::MAX_AUGMENTATIONS`] times (then with a warning). Without contact it
     /// returns the increment as it is.
     #[allow(clippy::too_many_arguments)]
@@ -1423,14 +1433,13 @@ impl Run<'_> {
             return Ok(c);
         }
         loop {
-            let error = self
-                .problem
-                .contacts
-                .iter()
-                .zip(&self.contact)
-                .zip(&c.evaluation.contact)
-                .fold(0.0f64, |m, ((i, l), s)| m.max(i.augmentation_error(&l.multipliers, s)));
-            if error <= contact::GAP_TOLERANCE {
+            let (mut error, mut missing) = (0.0f64, 0.0f64);
+            for ((i, l), s) in self.problem.contacts.iter().zip(&self.contact).zip(&c.evaluation.contact) {
+                error = error.max(i.augmentation_error(&l.multipliers, s));
+                missing = missing.max(i.interference_error(s));
+            }
+            let pressed = missing <= self.settings.tolerances.force;
+            if error <= contact::GAP_TOLERANCE && pressed {
                 return Ok(c);
             }
             if *count >= contact::MAX_AUGMENTATIONS {
@@ -1438,6 +1447,9 @@ impl Run<'_> {
                     "contact: at load factor {lambda:.6} a gap is still {error:.1e} of its element's thickness after {} augmentations (the penalty's regularisation)",
                     contact::MAX_AUGMENTATIONS
                 ));
+                if !pressed {
+                    warnings.push(format!("contact: at load factor {lambda:.6} {missing:.1e} of an interference is still not pressed in"));
+                }
                 return Ok(c);
             }
             *count += 1;
@@ -1880,6 +1892,9 @@ fn check_end_state_history(es: &EndState, mesh: &Mesh, materials: &[MaterialMode
                 expected.slipping.len()
             )));
         }
+        if !cc.interference.is_finite() {
+            return Err(Error::Invalid(format!("predecessor step contact `{}`: the interference applied is not a finite number", c.name)));
+        }
     }
     Ok(())
 }
@@ -1948,7 +1963,13 @@ fn solve_on(model: &Model, step: &str, limits: &Limits, notes: Vec<String>, prev
     } else {
         None
     };
-    let contacts = Interface::all(model, &resolved, &mesh, settings.nonlinear_geometry, &mut warnings)?;
+    // The least and the largest share of a contact's interference over the step.
+    let shares = |i: usize| {
+        let start = prev_state.and_then(|es| es.contact.get(i)).map_or(0.0, |c| c.interference);
+        let factors = settings.load_path.iter().flatten().map(|p| p[1]).chain([0.0, 1.0]);
+        factors.map(|f| contact::interference::applied(start, f)).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), s| (lo.min(s), hi.max(s)))
+    };
+    let contacts = Interface::all(model, &resolved, &mesh, settings.nonlinear_geometry, shares, &mut warnings)?;
     let element_kinds = mesh.elements.iter().map(|e| Ok(e.kernel()?.dofs().node)).collect::<Result<Vec<_>>>()?;
     let element_dofs = mesh.elements.iter().zip(&element_kinds).map(|(e, kinds)| e.dofs(&mesh.layout, *kinds)).collect::<Result<Vec<_>>>()?;
     // Elements on their linear stiffness take the thermal strain as the equivalent nodal
@@ -3421,7 +3442,7 @@ mod tests {
         let couplings = FiniteCouplings::new(model, resolved, mesh, step, &red, settings.nonlinear_geometry).unwrap();
         let mut dead_end = loads(model, resolved, mesh, step, &red.active).unwrap();
         let field = temperature_loads(model, resolved, mesh, step).unwrap();
-        let contacts = Interface::all(model, resolved, mesh, settings.nonlinear_geometry, &mut warnings).unwrap();
+        let contacts = Interface::all(model, resolved, mesh, settings.nonlinear_geometry, |_| (0.0, 1.0), &mut warnings).unwrap();
         let element_kinds: Vec<DofSet> = mesh.elements.iter().map(|e| e.kernel().unwrap().dofs().node).collect();
         let element_dofs: Vec<Vec<usize>> = mesh.elements.iter().zip(&element_kinds).map(|(e, k)| e.dofs(&mesh.layout, *k).unwrap()).collect();
         let materials: Vec<MaterialModel> = mesh
@@ -3496,7 +3517,8 @@ mod tests {
         let mut states = Vec::with_capacity(problem.contacts.len());
         for (i, c) in problem.contacts.iter().enumerate() {
             let empty = contact::Committed::default();
-            states.push(c.evaluate(problem.mesh, u, reference, contact.get(i).unwrap_or(&empty), band, tangent, &mut internal, &mut blocks).unwrap());
+            let (from, interference) = (contact.get(i).unwrap_or(&empty), problem.interference(i, lambda));
+            states.push(c.evaluate(problem.mesh, u, reference, from, interference, band, tangent, &mut internal, &mut blocks).unwrap());
         }
         let mut k = tangent.then(|| {
             if blocks.is_empty() {
@@ -3563,7 +3585,17 @@ mod tests {
         for (i, c) in cached.contacts.iter().enumerate() {
             let empty = contact::Committed::default();
             let _ = c
-                .evaluate(cached.mesh, &end.u, &zero_ref, end.contact.get(i).unwrap_or(&empty), 0.0, true, &mut contact_f, &mut contact_blocks)
+                .evaluate(
+                    cached.mesh,
+                    &end.u,
+                    &zero_ref,
+                    end.contact.get(i).unwrap_or(&empty),
+                    cached.interference(i, lambda),
+                    0.0,
+                    true,
+                    &mut contact_f,
+                    &mut contact_blocks,
+                )
                 .unwrap();
         }
         for i in 0..n {

@@ -25,7 +25,7 @@ use crate::{CommandKind, CommandSpec, EngineError, Result, Session, StepResult};
 pub const RUN: CommandSpec = CommandSpec {
     id: "solve.run",
     label: "Solve All Steps",
-    params: r#"{} — solves every step in order with its procedure's solver (solve.static, solve.frequency, solve.harmonic, solve.explicit, solve.fluid with their default caps) and keeps the results; a linear static step is solved right after the one before it with the same boundary conditions, since steps that hold the same degrees of freedom share one factorization (the results are those of solve.static, bit for bit); stops at the first step that fails, naming it"#,
+    params: r#"{} — solves every step in order with its procedure's solver (solve.static, solve.frequency, solve.harmonic, solve.explicit, solve.fluid with their default caps) and keeps the results; the linear static steps are solved in a row, where the first of them stands, to share one factorization while they hold the same degrees of freedom; stops at the first step that fails, naming it"#,
     form: Some(&[]),
     kind: CommandKind::Model,
     requires: &[Requirement::Analysable, Requirement::ElementMaterial, Requirement::ElementSection, Requirement::Step, Requirement::ActiveStep],
@@ -294,25 +294,25 @@ fn warnings_with(warnings: &[String], ranges: &[fieldcraft_model::TableRange], d
 
 fn run_all(s: &mut Session, _: &Value) -> Result<Value> {
     type Solve = fn(&mut Session, &Value) -> Result<Value>;
-    // Each solve (none: linear static) with the command whose summary it gives (its units).
-    let steps: Vec<(String, &'static str, Option<Solve>, &'static str)> = s
+    // Each solve with the command whose summary it gives (its units).
+    let steps: Vec<(String, &'static str, Solve, &'static str)> = s
         .model
         .steps()
         .iter()
         .map(|st| {
-            let (solve, id): (Option<Solve>, &str) = match st.procedure {
-                Procedure::Static {} | Procedure::CoupledTemperatureDisplacement {} => (None, "solve.static"),
-                Procedure::HeatTransfer { .. } => (Some(run_heat), "solve.heat"),
-                Procedure::Frequency { .. } => (Some(run_frequency), "solve.frequency"),
-                Procedure::Harmonic(_) => (Some(run_harmonic), "solve.harmonic"),
-                Procedure::Buckle { .. } => (Some(run_buckle), "solve.buckle"),
-                Procedure::ExplicitDynamic(_) => (Some(run_explicit), "solve.explicit"),
-                Procedure::ImplicitDynamic(_) => (Some(super::implicit_dynamic::run), "solve.implicit_dynamic"),
-                Procedure::Fluid { .. } | Procedure::FluidFv(_) => (Some(run_fluid), "solve.fluid"),
-                Procedure::NonlinearStatic(_) => (Some(run_nonlinear), "solve.nonlinear"),
-                Procedure::Cavity { .. } => (Some(run_cavity), "solve.cavity"),
-                Procedure::Magnetostatic {} => (Some(run_magnetostatic), "solve.magnetostatic"),
-                Procedure::Driven { .. } => (Some(run_driven), "solve.driven"),
+            let (solve, id): (Solve, &str) = match st.procedure {
+                Procedure::Static {} | Procedure::CoupledTemperatureDisplacement {} => (run_static, "solve.static"),
+                Procedure::HeatTransfer { .. } => (run_heat, "solve.heat"),
+                Procedure::Frequency { .. } => (run_frequency, "solve.frequency"),
+                Procedure::Harmonic(_) => (run_harmonic, "solve.harmonic"),
+                Procedure::Buckle { .. } => (run_buckle, "solve.buckle"),
+                Procedure::ExplicitDynamic(_) => (run_explicit, "solve.explicit"),
+                Procedure::ImplicitDynamic(_) => (super::implicit_dynamic::run, "solve.implicit_dynamic"),
+                Procedure::Fluid { .. } | Procedure::FluidFv(_) => (run_fluid, "solve.fluid"),
+                Procedure::NonlinearStatic(_) => (run_nonlinear, "solve.nonlinear"),
+                Procedure::Cavity { .. } => (run_cavity, "solve.cavity"),
+                Procedure::Magnetostatic {} => (run_magnetostatic, "solve.magnetostatic"),
+                Procedure::Driven { .. } => (run_driven, "solve.driven"),
             };
             (st.name.clone(), st.procedure.name(), solve, id)
         })
@@ -320,10 +320,11 @@ fn run_all(s: &mut Session, _: &Value) -> Result<Value> {
     if steps.is_empty() {
         return Err(EngineError::Params("the model has no steps to solve: add one (model.step.create)".into()));
     }
-    let mut done = Vec::new();
+    let mut done = BTreeMap::new();
     let count = steps.len();
-    // What the linear static steps in a row share; another solver gets the memory back.
-    let mut statics = None;
+    // The linear static steps share one solver, whose memory another kind of step gets back.
+    let new_statics = || StaticSolver::new(&Limits::default());
+    let mut statics = new_statics();
     for (position, index) in solve_order(s.model.steps()).into_iter().enumerate() {
         let Some((name, procedure, solve, id)) = steps.get(index) else { continue };
         fieldcraft_model::progress::step(name, position + 1, count);
@@ -331,12 +332,11 @@ fn run_all(s: &mut Session, _: &Value) -> Result<Value> {
         let params = json!({"step": name});
         let progress = fieldcraft_model::progress::current();
         let before = progress.as_ref().map_or(0, |p| p.observations());
-        let outcome = match solve {
-            Some(solve) => {
-                statics = None;
-                solve(s, &params)
-            }
-            None => run_static_sharing(s, &params, &mut statics),
+        let outcome = if *id == "solve.static" {
+            run_static_with(s, &params, &mut statics)
+        } else {
+            statics = new_statics();
+            solve(s, &params)
         };
         let display = s.units().clone();
         let outcome = outcome.and_then(|mut summary| {
@@ -348,28 +348,30 @@ fn run_all(s: &mut Session, _: &Value) -> Result<Value> {
             None => outcome,
         };
         let summary = outcome.map_err(|e| if e.is_cancelled() { e } else { EngineError::Params(format!("step `{name}`: {e}")) })?;
-        done.push((index, json!({"step": name, "procedure": procedure, "summary": summary})));
+        done.insert(index, json!({"step": name, "procedure": procedure, "summary": summary}));
     }
-    done.sort_by_key(|(index, _)| *index);
-    Ok(json!({"steps": done.into_iter().map(|(_, reply)| reply).collect::<Vec<_>>()}))
+    Ok(json!({"steps": done.into_values().collect::<Vec<_>>()}))
 }
 
-/// The order `solve.run` takes the steps in, as indices: the model's, but a linear static step
-/// follows the first one with the same boundary conditions, whose factor it can use
-/// ([`StaticSolver`]). No other step moves, and a linear static step takes nothing from another
-/// step's result, so it may come earlier.
+/// The order `solve.run` takes the steps in, as indices: the model's, but the linear static steps
+/// follow the first of them in a row, those with the same boundary conditions together, so that
+/// they can share the mesh, the stiffness and the factor ([`StaticSolver`]). They may come earlier
+/// than in the model: a linear static step takes nothing from another step's result.
 fn solve_order(steps: &[Step]) -> Vec<usize> {
-    let mut first = BTreeMap::new();
-    let mut order: Vec<(usize, usize)> = steps
+    let mut row = None;
+    let mut group = BTreeMap::new();
+    let mut order: Vec<(usize, usize, usize)> = steps
         .iter()
         .enumerate()
         .map(|(i, st)| match st.procedure {
-            Procedure::Static {} | Procedure::CoupledTemperatureDisplacement {} => (*first.entry(&st.boundary_conditions).or_insert(i), i),
-            _ => (i, i),
+            Procedure::Static {} | Procedure::CoupledTemperatureDisplacement {} => {
+                (*row.get_or_insert(i), *group.entry(&st.boundary_conditions).or_insert(i), i)
+            }
+            _ => (i, i, i),
         })
         .collect();
     order.sort_unstable();
-    order.into_iter().map(|(_, i)| i).collect()
+    order.into_iter().map(|(_, _, i)| i).collect()
 }
 
 /// A sum's component below this fraction of its terms' magnitudes is round-off.
@@ -397,15 +399,12 @@ fn smallest(values: impl Iterator<Item = (u32, f64)>) -> Value {
 }
 
 fn run_static(s: &mut Session, p: &Value) -> Result<Value> {
-    run_static_sharing(s, p, &mut None)
+    run_static_with(s, p, &mut StaticSolver::new(&limits(p)?))
 }
 
-/// [`run_static`] with what the linear static steps before it, of the same model and with the same
-/// limits, left in `solver`.
-fn run_static_sharing(s: &mut Session, p: &Value, solver: &mut Option<StaticSolver>) -> Result<Value> {
-    let limits = limits(p)?;
+/// [`run_static`] with a solver that may have solved other steps of the model as it is.
+fn run_static_with(s: &mut Session, p: &Value, solver: &mut StaticSolver) -> Result<Value> {
     let step = opt::<String>(p, "step")?;
-    let solver = solver.get_or_insert_with(|| StaticSolver::new(&limits));
     let model = &s.model;
     let r = with_threads(threads(s, p)?, || solver.solve(model, step.as_deref()))?;
 
@@ -2638,30 +2637,29 @@ pub(crate) mod tests {
         s
     }
 
-    /// `solve.run` takes steps with the same supports in a row, replies in the model's order, and
-    /// gives each step the reply and the result of its own `solve.static`, bit for bit, on any
-    /// number of threads (`Debug` writes a number's shortest exact digits and a zero's sign).
+    /// `solve.run` takes the linear static steps in a row, those with the same supports together,
+    /// replies in the model's order, and gives each step the reply and the result of its own
+    /// `solve.static`, bit for bit, on any number of threads.
     #[test]
     fn solve_run_gives_the_results_of_the_steps_solved_alone() {
         let mut alone = many_steps();
         let names: Vec<String> = alone.model.steps().iter().map(|st| st.name.clone()).collect();
         assert_eq!(names, ["Bend", "Modes", "Prop", "Side", "PropPull", "Pull"]);
-        assert_eq!(solve_order(alone.model.steps()), [0, 3, 5, 1, 2, 4], "the clamp alone, then the modes, then the prop");
-        let replies: Vec<Value> = names
+        assert_eq!(solve_order(alone.model.steps()), [0, 3, 5, 2, 4, 1], "held by the clamp, with the prop too, then the modes");
+        let expected: Vec<(Value, u64)> = names
             .iter()
             .map(|n| {
                 let command = if n == "Modes" { "solve.frequency" } else { "solve.static" };
-                alone.execute(command, &json!({"step": n, "threads": 1})).unwrap()
+                (alone.execute(command, &json!({"step": n, "threads": 1})).unwrap(), result_hash(&alone, n))
             })
             .collect();
         for threads in [1, 2, 7] {
             let mut s = many_steps();
             s.limits.threads = threads;
             let all = s.execute("solve.run", &json!({})).unwrap();
-            for (i, (name, reply)) in names.iter().zip(&replies).enumerate() {
+            for (i, (name, (reply, hash))) in names.iter().zip(&expected).enumerate() {
                 assert_eq!((&all["steps"][i]["step"], &all["steps"][i]["summary"]), (&json!(name), reply), "{threads} threads");
-                let (a, b) = (s.result(name).unwrap(), alone.result(name).unwrap());
-                assert!(format!("{a:?}") == format!("{b:?}"), "`{name}` on {threads} threads differs from the step alone");
+                assert_eq!(result_hash(&s, name), *hash, "`{name}` on {threads} threads");
             }
             assert_eq!(s.results_view.as_ref().map(|v| v.step.as_str()), Some("Bend"));
         }

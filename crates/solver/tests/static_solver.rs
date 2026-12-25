@@ -7,8 +7,8 @@ mod common;
 
 use common::*;
 use fieldcraft_model::{
-    BoundaryCondition, CouplingKind, CyclicSymmetry, Directional, Distribution, Elastic, ElementKind, Load, Material, Model, Procedure, Section,
-    SectionKind, Set, Step, Symmetry, Target, Thermal, Tie,
+    BoundaryCondition, CouplingKind, CyclicSymmetry, Directional, Distribution, ElementKind, Load, Material, Model, Procedure, Section, SectionKind,
+    Set, Step, Symmetry, Target, Thermal, Tie,
 };
 use fieldcraft_solver::{Limits, StaticSolver, solve_static};
 
@@ -46,13 +46,13 @@ fn same_as_alone(m: &Model, limits: &Limits, steps: &[&str], refused: &[&str], f
         Err(e) => format!("error: {e}"),
     };
     let alone: Vec<String> = steps.iter().map(|s| fieldcraft_parallel::with_threads(1, || text(solve_static(m, Some(s), limits)))).collect();
+    for (s, alone) in steps.iter().zip(&alone) {
+        assert!(alone.starts_with("error") == refused.contains(s), "step {s}: {}", alone.chars().take(400).collect::<String>());
+    }
     for threads in [1, 2, 7] {
         let mut solver = StaticSolver::new(limits);
         for (s, alone) in steps.iter().zip(&alone) {
             let together = fieldcraft_parallel::with_threads(threads, || text(solver.solve(m, Some(s))));
-            if refused.contains(s) || together.starts_with("error") {
-                assert_eq!((together.starts_with("error"), &together), (refused.contains(s), alone), "step {s}");
-            }
             assert!(together == *alone, "step {s} on {threads} threads differs from the step alone");
         }
         assert_eq!(solver.factorizations(), factorizations, "{steps:?} on {threads} threads");
@@ -123,7 +123,7 @@ fn steps_that_hold_the_same_degrees_of_freedom_share_a_factorization() {
 
 /// A coupled point held at a value, a frictionless plane and a round support change which
 /// degrees of freedom are free or how the dependent ones follow: a factorization each, shared by
-/// the steps that differ in the values alone.
+/// the steps next to each other that differ in the values alone.
 #[test]
 fn steps_with_other_supports_are_factorized_again() {
     same_as_alone(&bar(), &Limits::default(), &["Point", "PointMoved", "Wall", "Round", "RoundGrown", "Pull", "Press", "Point"], &[], 5);
@@ -142,29 +142,23 @@ fn a_refused_step_does_not_reach_the_next_one() {
 /// Two blocks of different meshes glued by a tie, whose secondary nodes are eliminated.
 #[test]
 fn tied_parts_share_a_factorization() {
-    let mut g = grid([3, 3, 2], ElementKind::Hex8, |q| [q[0], q[1], q[2]]);
+    // The upper block's parameters are shifted by 2, so that each face at the tie is one block's.
+    let mut g = grid([3, 3, 2], ElementKind::Hex8, |q| q);
+    let upper = grid([2, 2, 2], ElementKind::Hex8, |q| [q[0], q[1], 1.0 + q[2]]);
+    for (label, node) in upper.model.nodes() {
+        g.model.set_node(1000 + label, node.xyz).unwrap();
+        let [x, y, z] = upper.param[label];
+        g.param.insert(1000 + label, [x, y, 2.0 + z]);
+    }
+    for (label, e) in upper.model.elements() {
+        g.model.set_element(1000 + label, e.kind, e.nodes.iter().map(|n| 1000 + n).collect()).unwrap();
+    }
     g.define(iso(1000.0, 0.3), None, full(), Procedure::Static {});
     g.node_set("base", |q| near(q[2], 0.0));
     g.face_set("under", |q| near(q[2], 1.0));
-    let label = |i: u32, j: u32, k: u32| 1000 + 100 * k + 10 * j + i;
-    for (i, j, k) in (0..3).flat_map(|k| (0..3).flat_map(move |j| (0..3).map(move |i| (i, j, k)))) {
-        g.model.set_node(label(i, j, k), [f64::from(i) / 2.0, f64::from(j) / 2.0, 1.0 + f64::from(k) / 2.0]).unwrap();
-    }
-    for (i, j, k) in (0..2).flat_map(|k| (0..2).flat_map(move |j| (0..2).map(move |i| (i, j, k)))) {
-        let ring = |k| [label(i, j, k), label(i + 1, j, k), label(i + 1, j + 1, k), label(i, j + 1, k)];
-        g.model.set_element(1000 + 100 * k + 10 * j + i, ElementKind::Hex8, [ring(k), ring(k + 1)].concat()).unwrap();
-    }
-    let elements = g.model.elements().keys().copied().collect();
+    g.face_set("over", |q| near(q[2], 2.0));
+    g.node_set("head", |q| near(q[2], 3.0));
     let m = &mut g.model;
-    m.add_set("everything", Set { elements, ..Set::default() }).unwrap();
-    let kind = SectionKind::Solid {};
-    let section = Section { set: "everything".into(), material: "Mat".into(), kind, formulation: full(), reference_point: None };
-    m.remove_section("solid").unwrap();
-    m.add_section("solid", section).unwrap();
-    let over = (0..2).flat_map(|j| (0..2).map(move |i| fieldcraft_model::ElementFace { element: 1000 + 10 * j + i, face: 1 })).collect();
-    m.add_set("over", Set { faces: over, ..Set::default() }).unwrap();
-    let head = (0..3).flat_map(|j| (0..3).map(move |i| label(i, j, 2))).collect();
-    m.add_set("head", Set { nodes: head, ..Set::default() }).unwrap();
     m.add_tie("glue", Tie::new("over", "under")).unwrap();
     m.add_boundary_condition("clamp", BoundaryCondition::Fixed { target: set("base") }).unwrap();
     m.add_boundary_condition("plane", BoundaryCondition::Symmetry { target: set("head"), plane: Symmetry::Normal([1.0, 1.0, 0.0]) }).unwrap();
@@ -205,8 +199,7 @@ fn a_sector_shares_a_factorization() {
 #[test]
 fn shells_and_beams_share_a_factorization() {
     let mut m = Model::default();
-    let elastic = Elastic::Isotropic { young: 1000.0, poisson: 0.3 };
-    m.add_material("Mat", Material { elastic: Some(elastic), ..Material::default() }).unwrap();
+    m.add_material("Mat", Material { elastic: Some(iso(1000.0, 0.3)), ..Material::default() }).unwrap();
     for i in 0..=4u32 {
         for j in 0..=1u32 {
             m.set_node(10 * j + i + 1, [f64::from(i), f64::from(j), 0.0]).unwrap();

@@ -610,7 +610,7 @@ fn active_dofs(layout: &DofLayout, extra: impl Iterator<Item = usize>, rows: &[R
 }
 
 /// A sparse list of (index, coefficient) per row.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 struct Terms {
     ptr: Vec<usize>,
     idx: Vec<usize>,
@@ -720,17 +720,6 @@ enum State {
     Fixed,
     Dependent(usize),
     Inactive,
-}
-
-/// How the constraints of a step were eliminated: what each degree of freedom became, the
-/// expressions of the dependent ones, and the slot order of the equations. The values a step
-/// prescribes are not part of it. Steps of one mesh with equal eliminations have the same T_f, so
-/// they reduce a matrix to the same bits and can share its factor.
-#[derive(Debug, PartialEq)]
-pub(crate) struct Elimination {
-    state: Vec<State>,
-    exprs: Vec<Vec<(usize, f64)>>,
-    slot_order: Vec<usize>,
 }
 
 /// Sort terms by degree of freedom (stably, so equal ones add in the order given) and add the
@@ -1245,27 +1234,8 @@ impl Reduction {
         prescribed: impl FnOnce(&[bool]) -> Result<Vec<Option<f64>>>,
         budget: Budget,
     ) -> Result<Reduction> {
-        Self::ordered_like(layout, extra, graph, xyz, rows, prescribed, budget, None).map(|(reduction, _)| reduction)
-    }
-
-    /// [`Reduction::ordered`] and how it eliminated the constraints. `like` is the elimination of
-    /// another step on the same mesh, limits and `graph`: when this one leaves the same degrees of
-    /// freedom free and the same expressions, it takes that step's order, which is the one it
-    /// would compute, and the two eliminations are equal.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn ordered_like(
-        layout: &DofLayout,
-        extra: impl Iterator<Item = usize>,
-        graph: &NodeGraph,
-        xyz: &[[f64; 3]],
-        rows: &[Row],
-        prescribed: impl FnOnce(&[bool]) -> Result<Vec<Option<f64>>>,
-        budget: Budget,
-        like: Option<&Elimination>,
-    ) -> Result<(Reduction, Elimination)> {
-        Self::build_with_order(layout, extra, rows, prescribed, budget, |state, exprs| match like {
-            Some(like) if like.state == state && like.exprs == exprs => Ok(like.slot_order.clone()),
-            _ => post_elimination_order(layout, graph, xyz, state, exprs, budget),
+        Self::build_with_order(layout, extra, rows, prescribed, budget, |state, exprs| {
+            post_elimination_order(layout, graph, xyz, state, exprs, budget)
         })
     }
 
@@ -1279,7 +1249,6 @@ impl Reduction {
         budget: Budget,
     ) -> Result<Reduction> {
         Self::build_with_order(layout, extra, rows, prescribed, budget, |_, _| Ok(order.iter().copied().chain(0..layout.slots()).collect()))
-            .map(|(reduction, _)| reduction)
     }
 
     fn build_with_order(
@@ -1289,7 +1258,7 @@ impl Reduction {
         prescribed: impl FnOnce(&[bool]) -> Result<Vec<Option<f64>>>,
         budget: Budget,
         slot_order_fn: impl FnOnce(&[State], &[Vec<(usize, f64)>]) -> Result<Vec<usize>>,
-    ) -> Result<(Reduction, Elimination)> {
+    ) -> Result<Reduction> {
         let n = layout.dofs();
         let mesh_dofs = layout.node_dofs();
         let active = active_dofs(layout, extra, rows);
@@ -1533,7 +1502,7 @@ impl Reduction {
         let mut eq = vec![usize::MAX; n];
         let mut eq_dof = Vec::new();
         let slot_order = slot_order_fn(&state, &exprs)?;
-        for dof in slot_order.iter().flat_map(|slot| layout.range(*slot)) {
+        for dof in slot_order.into_iter().flat_map(|slot| layout.range(slot)) {
             if state.get(dof) == Some(&State::Free)
                 && let Some(e) = eq.get_mut(dof)
                 && *e == usize::MAX
@@ -1639,7 +1608,7 @@ impl Reduction {
             }
         }
         let eq_dof_sorted = eq_dof.windows(2).all(|w| w[0] < w[1]);
-        let reduction = Reduction {
+        Ok(Reduction {
             eq_dof,
             dof_to_eq: eq,
             eq_dof_sorted,
@@ -1658,13 +1627,19 @@ impl Reduction {
             support_rows,
             transfer,
             budget,
-        };
-        Ok((reduction, Elimination { state, exprs, slot_order }))
+        })
     }
 
     /// Free equations.
     pub fn neq(&self) -> usize {
         self.eq_dof.len()
+    }
+
+    /// Whether [`Reduction::reduce`] gives the same bits for one matrix here and with `other`, the
+    /// reduction of another linear step on the same mesh: the same T_f, equation numbers included.
+    /// The values the steps prescribe play no part in it.
+    pub(crate) fn reduces_like(&self, other: &Reduction) -> bool {
+        self.has_dependents == other.has_dependents && self.free == other.free
     }
 
     /// T_fᵀ A T_f for each matrix, all over the mesh's degrees of freedom and on one pattern

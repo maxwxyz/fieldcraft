@@ -220,15 +220,15 @@ Every step is bounded: the work is fixed by the model size, and the only caps ar
 ### Several load cases
 
 `solve.run` solves the linear static steps of a model with one solver (`StaticSolver`). The mesh,
-the pattern and K are formed once: no step changes them. The factor of K_ff is kept while the
-next step leaves the same degrees of freedom free and ties the dependent ones by the same
-coefficients, so that T_f, and with it K_ff, is the same; the step then takes one more solution
-with the factor it has (several load vectors on one factorized matrix: Cook et al. 2002). The
-loads, the temperatures and the values of the boundary conditions may differ. A step that holds
-other degrees of freedom replaces the factor: only one is held at a time.
+the pattern and K are formed once: no step changes them. K_ff depends on the step through T_f
+alone, that is on which degrees of freedom are held or follow others, not on the values they are
+held at. While T_f is the same as in the step before, its factor is used again, and the step
+takes one more solution with it (several load vectors on one factorized matrix: Cook et al. 2002).
+The loads, the temperatures and the values of the boundary conditions may differ. Another T_f
+replaces the factor: only one is held at a time.
 
-To bring such steps together, `solve.run` solves a linear static step right after the first one
-with the same boundary conditions, also when other steps stand between them in the model. The reply
+For this, `solve.run` solves the linear static steps in a row, where the first of them stands in
+the model, and among them those with the same boundary conditions one after another. The reply
 lists the steps in the model's order. Each result is the one `solve.static` gives for the step
 alone, bit for bit.
 
@@ -379,7 +379,7 @@ probe at the foot's end lies within 0.13 % of the fine tet10 solution.
 | `crates/engine/src/cmd/solve.rs` | `STATIC` spec, `run_static`, `solve_order` (`solve.run`), `limits`, `FACTOR_ENTRY_CEILING`, `solve.probe` |
 | `crates/solver/src/analysis.rs` | `solve_static`, `StaticSolver`, `static_on`, `assemble`, `pattern`, `reduction`, `factor_error`, `StaticResult` |
 | `crates/solver/src/system.rs` | `Mesh::new`, `loads`, `prescribed`, `temperature_loads`, `add_thermal_loads`, `inelastic_warnings`, `BALANCE_TOLERANCE` |
-| `crates/solver/src/constraints.rs` | `Reduction`, `Elimination`, `coupling_rows`, `symmetry_rows` |
+| `crates/solver/src/constraints.rs` | `Reduction`, `coupling_rows`, `symmetry_rows` |
 | `crates/solver/src/cyclic.rs` | a sector's cut ties, axis nodes, refusals, stresses and reactions at the cuts |
 | `crates/solver/src/tie.rs`, `discrete.rs` | tie rows; point masses, springs |
 | `crates/solver/src/sparse.rs`, `ordering.rs`, `cholesky.rs` | assembly, ordering, factorization ([Linear solvers](linear-solvers.md)) |

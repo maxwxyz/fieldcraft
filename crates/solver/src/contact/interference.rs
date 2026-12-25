@@ -102,7 +102,7 @@ const PROBE_REACH: f64 = 4.0;
 /// along the joint. Next to nothing, so that it does not slow Newton's method (whose residual is
 /// exact), and far above the round-off of a factorization; the length of a step does not come from
 /// it but from the work of the residual along it.
-pub(super) const GRIP: f64 = 1e-3;
+pub(super) const GRIP: f64 = 1e-3; // unit-factors: a share of a stiffness
 
 /// The share of the interference applied at load factor `lambda` of a step that started with the
 /// share `start` of it: like the loads, it goes from what the step starts with to all of it.

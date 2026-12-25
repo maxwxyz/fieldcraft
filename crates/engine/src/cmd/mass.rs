@@ -14,7 +14,8 @@ use serde_json::{Map, Value, json};
 use super::solve::without_round_off;
 use super::{listed, opt};
 use crate::requirement::Requirement;
-use crate::{CommandKind, CommandSpec, Result, Session, units};
+use crate::schema::ProblemKind;
+use crate::{CommandKind, CommandSpec, EngineError, Result, Session, units};
 
 pub const MASS: CommandSpec = CommandSpec {
     id: "model.mass",
@@ -37,6 +38,14 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
     let by = opt::<MassBy>(p, "by")?;
     let about = opt::<[f64; 3]>(p, "about")?;
     let expected = opt::<Expected>(p, "expected")?;
+    if let Some(e) = &expected {
+        if !(e.mass > 0.0 && e.mass.is_finite()) {
+            return Err(EngineError::param("expected.mass", ProblemKind::NotPositive));
+        }
+        if !(e.tolerance > 0.0 && e.tolerance <= 1.0) {
+            return Err(EngineError::param("expected.tolerance", ProblemKind::NotInRange { min: 0.0, max: 1.0 }));
+        }
+    }
     let kind = opt::<MassKind>(p, "mass")?.unwrap_or_default();
     let design = s.design.as_deref();
     let groupings: Vec<MassBy> = by.into_iter().chain(design.map(|_| MassBy::Body)).collect();
@@ -106,7 +115,7 @@ fn body(m: &RigidMass, about: Option<[f64; 3]>) -> Map<String, Value> {
     out.insert("inertia".into(), tensor(m.inertia_about(m.center())));
     if let Some(p) = m.principal() {
         out.insert("principal_inertia".into(), json!(p.moments));
-        out.insert("principal_axes".into(), json!(p.axes));
+        out.insert("principal_axes".into(), json!(p.axes.map(|axis| without_round_off(axis, 1.0))));
     }
     if let Some(about) = about {
         out.insert("inertia_about".into(), tensor(m.inertia_about(about)));

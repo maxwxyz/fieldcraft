@@ -123,7 +123,7 @@ fn a_frequency_solve_gives_the_same_mass() {
 #[test]
 fn sections_bodies_and_point_masses_are_listed_apart() {
     let mut s = steel_block();
-    block(&mut s, "Foot", "tet4", [0.0, 0.0, -50.0], [20.0, 20.0, 50.0], [1, 1, 2]);
+    block(&mut s, "Foot", "tet4", [0.0, 0.0, -60.0], [20.0, 20.0, 50.0], [1, 1, 2]);
     s.execute("model.material.create", &json!({"name": "Aluminium", "density": 2.7e-9})).unwrap();
     section(&mut s, "Foot", "Aluminium");
     s.execute("mesh.node.add", &json!({"label": 9000, "xyz": [500, 0, 0]})).unwrap();
@@ -143,7 +143,7 @@ fn sections_bodies_and_point_masses_are_listed_apart() {
         let groups = r["groups"].as_array().unwrap();
         assert_eq!(groups.iter().map(|g| g["name"].clone()).collect::<Vec<_>>(), names, "{by}");
         for (g, (m, volume, center)) in
-            groups.iter().zip([(bar, 80_000.0, [100.0, 10.0, 10.0]), (foot, 20_000.0, [10.0, 10.0, -25.0]), (wire, 400.0, [550.0, 0.0, 0.0])])
+            groups.iter().zip([(bar, 80_000.0, [100.0, 10.0, 10.0]), (foot, 20_000.0, [10.0, 10.0, -35.0]), (wire, 400.0, [550.0, 0.0, 0.0])])
         {
             close(&g["mass"], &[m], 1e-12);
             close(&g["volume"], &[volume], 1e-12);
@@ -180,47 +180,50 @@ fn part_instances_are_listed_apart() {
     }
 }
 
-/// Beside an open design: a box the mesh fills, a ball it does not quite, and a body with no mesh.
+/// Beside an open design: a bar its mesh fills, a pin whose mesh is only the square prism inside its
+/// circle, 2/π of it, and a body with no mesh.
 #[test]
 fn the_design_stands_beside_its_mesh() {
     let (_dir, mut s) = scripted(json!([
         {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 200, "width": 20, "height": 20, "body_name": "Bar"}},
-        {"command": "solid.sphere", "params": {"center": [100, 10, 60], "radius": 10, "body_name": "Ball", "operation": "new"}},
+        {"command": "solid.cylinder", "params": {"base": [100, 10, 40], "radius": 10, "height": 30, "body_name": "Pin", "operation": "new"}},
         {"command": "solid.box", "params": {"corner": [0, 0, 100], "length": 5, "width": 5, "height": 5, "body_name": "Spare", "operation": "new"}},
     ]));
     s.execute("mesh.hex.generate", &json!({"body": "Bar", "size": 10})).unwrap();
-    s.execute("mesh.tet.generate", &json!({"body": "Ball", "size": 4})).unwrap();
+    let half = 10.0 * std::f64::consts::FRAC_1_SQRT_2;
+    block(&mut s, "Pin", "hex8", [100.0 - half, 10.0 - half, 40.0], [2.0 * half, 2.0 * half, 30.0], [2, 2, 3]);
     s.execute("model.material.create", &json!({"name": "Steel", "density": 7.85e-9})).unwrap();
-    s.execute("model.material.create", &json!({"name": "Glass"})).unwrap();
+    s.execute("model.material.create", &json!({"name": "Glass", "elastic": {"type": "isotropic", "young": 70000, "poisson": 0.22}})).unwrap();
     section(&mut s, "Bar", "Steel");
-    section(&mut s, "Ball", "Glass");
+    section(&mut s, "Pin", "Glass");
+    let short = 2.0 / std::f64::consts::PI - 1.0;
 
     // Without a density there is a volume to compare and no mass.
     let r = mass(&mut s, json!({}));
-    let ball = &r["design"]["bodies"][1];
-    assert_eq!((&ball["name"], &ball["mass"], &ball["mesh_mass"], &r["design"]["mass"]), (&json!("Ball"), &Value::Null, &Value::Null, &Value::Null));
-    assert!(ball["volume_difference"].as_f64().unwrap() < 0.0, "{ball}");
+    let pin = &r["design"]["bodies"][1];
+    assert_eq!((&pin["name"], &pin["mass"], &pin["mesh_mass"], &r["design"]["mass"]), (&json!("Pin"), &Value::Null, &Value::Null, &Value::Null));
+    close(&pin["volume_difference"], &[short], 1e-6);
 
     s.execute("model.material.edit", &json!({"name": "Glass", "density": 2.5e-9})).unwrap();
     let r = mass(&mut s, json!({"by": "section"}));
     let d = &r["design"];
     assert_eq!(d["without_mesh"], json!(["Spare"]));
-    let (bar, ball) = (&d["bodies"][0], &d["bodies"][1]);
+    let (bar, pin) = (&d["bodies"][0], &d["bodies"][1]);
     close(&bar["volume"], &[80_000.0], 1e-9);
     close(&bar["mass"], &[6.28e-4], 1e-9);
     close(&bar["center_of_mass"], &[100.0, 10.0, 10.0], 1e-9);
     for key in ["volume_difference", "mass_difference", "center_distance"] {
         assert!(bar[key].as_f64().unwrap().abs() < 1e-9, "{key}: {bar}");
     }
-    let sphere = 4.0 / 3.0 * std::f64::consts::PI * 1000.0;
-    close(&ball["volume"], &[sphere], 1e-6);
-    close(&ball["mass"], &[2.5e-9 * sphere], 1e-6);
-    // Flat faces inside the sphere: lighter, by a few percent at this size.
-    let lighter = ball["mass_difference"].as_f64().unwrap();
-    assert!((-0.1..-1e-3).contains(&lighter), "{ball}");
-    close(&ball["mesh_mass"], &[ball["mass"].as_f64().unwrap() * (1.0 + lighter)], 1e-9);
+    let volume = std::f64::consts::PI * 3000.0;
+    close(&pin["volume"], &[volume], 1e-6);
+    close(&pin["mass"], &[2.5e-9 * volume], 1e-6);
+    close(&pin["center_of_mass"], &[100.0, 10.0, 55.0], 1e-6);
+    close(&pin["mesh_volume"], &[6000.0], 1e-9);
+    close(&pin["mesh_mass"], &[2.5e-9 * 6000.0], 1e-9);
+    close(&pin["mass_difference"], &[short], 1e-6);
     // Together: the design's sum, and the mesh's, which is the model's mass.
-    close(&d["mass"], &[6.28e-4 + 2.5e-9 * sphere], 1e-6);
+    close(&d["mass"], &[6.28e-4 + 2.5e-9 * volume], 1e-6);
     close(&d["mesh_mass"], &[r["mass"].as_f64().unwrap()], 1e-12);
     close(&d["mesh_center_of_mass"], &numbers(&r["center_of_mass"]), 1e-12);
 }
@@ -248,9 +251,9 @@ fn the_expected_mass_agrees_within_its_tolerance_only() {
 #[test]
 fn what_is_missing_is_named_and_counted() {
     let mut s = steel_block();
-    block(&mut s, "Glue", "hex8", [0.0, 0.0, 20.0], [200.0, 20.0, 1.0], [3, 1, 1]);
-    block(&mut s, "Lid", "hex8", [0.0, 0.0, 21.0], [200.0, 20.0, 5.0], [2, 1, 1]);
-    s.execute("model.material.create", &json!({"name": "Epoxy"})).unwrap();
+    block(&mut s, "Glue", "hex8", [0.0, 0.0, 30.0], [200.0, 20.0, 1.0], [3, 1, 1]);
+    block(&mut s, "Lid", "hex8", [0.0, 0.0, 40.0], [200.0, 20.0, 5.0], [2, 1, 1]);
+    s.execute("model.material.create", &json!({"name": "Epoxy", "elastic": {"type": "isotropic", "young": 3000, "poisson": 0.35}})).unwrap();
     section(&mut s, "Glue", "Epoxy");
     let r = mass(&mut s, json!({"by": "section"}));
     assert_eq!(r["complete"], false);
@@ -319,6 +322,8 @@ fn mass_hostile_params_never_panic() {
         assert!(s.execute("model.mass", &bad).is_err(), "{bad}");
         assert_eq!(s.model, before, "{bad}");
     }
+    let error = s.execute("model.mass", &json!({"expected": {"mass": 0, "tolerance": 0.1}})).unwrap_err().to_string();
+    assert!(error.contains("`expected.mass` must be a positive number"), "{error}");
     // Numbers at the ends of the range give an answer or a refusal.
     for extreme in [json!({"about": [1e300, -1e300, 1e300]}), json!({"expected": {"mass": 1e-300, "tolerance": 1e-300}})] {
         let _ = s.execute("model.mass", &extreme);

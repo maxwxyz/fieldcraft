@@ -127,7 +127,7 @@ fn same_as_frequency(model: &Model, free: [bool; 6]) {
 
 const FREE: [bool; 6] = [true; 6];
 
-/// The block of the issue, 200 × 20 × 20 mm of steel, whole, turned, and 100 km from the origin.
+/// The block of the issue, 200 × 20 × 20 mm of steel, whole, turned, and 374 km from the origin.
 #[test]
 fn a_block_has_the_closed_form_mass_and_inertia_wherever_it_is() {
     let size = [0.2, 0.02, 0.02];

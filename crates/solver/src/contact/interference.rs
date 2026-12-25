@@ -56,6 +56,19 @@
 //! beyond the first layer of elements, where the search no longer tells which faces belong
 //! together. And surfaces with nothing facing each other within that thickness.
 //!
+//! **Friction.** Parts that are free to contract along the joint slide on each other near its ends
+//! while they are pressed together. The pressure is there from the first iteration, so cutting the
+//! increment back does not ease this: the same nodes slide at every size of the interference. Two
+//! things make it converge. The Coulomb bound of a node is μ λ_A, with the multiplier of the last
+//! augmentation in place of the pressure p_A that is being solved for (T. A. Laursen, J. C. Simo,
+//! *Algorithmic symmetrization of Coulomb frictional problems using augmented Lagrangians*, CMAME
+//! 108:133–146, 1993): the tangent is then symmetric without leaving the coupling to the pressure
+//! out, and the bound is right once the multipliers have converged, to which the augmentation
+//! continues ([`Interface::interference_error`]). And the Newton correction is cut to where its work vanishes
+//! (`bracketed_step` in the nonlinear solver), as a node that slides has no stiffness of its own to
+//! keep it from being thrown to the other side of its cone. Every other contact with friction is
+//! solved as before.
+//!
 //! **Accuracy.** What the augmentation leaves of the gap is missing from the interference and,
 //! in the same proportion, from the pressure of the fit. [`super::GAP_TOLERANCE`] of an element's
 //! thickness does not notice that where the interference is small and the elements are large, so
@@ -71,7 +84,7 @@ use fieldcraft_fem::dual::Real;
 use fieldcraft_fem::frame::{Vec3, cross, dot, norm, sub, unit};
 use fieldcraft_model::Interference;
 
-use super::{Found, Interface, ROUND_OFF, State, area_of};
+use super::{Committed, Found, Interface, ROUND_OFF, State, area_of};
 use crate::system::Mesh;
 use crate::{Error, Result};
 
@@ -79,6 +92,12 @@ use crate::{Error, Result};
 /// thickness): faces up to two elements apart or deep, so that an overlap too deep to press is
 /// named and not taken for surfaces that do not meet.
 const PROBE_REACH: f64 = 4.0;
+
+/// The share of the secant stiffness of the return map, ε_A μ p_A / |t*|, that sliding nodes keep
+/// along their slip where the parts slide on each other as a whole ([`super::Committed::grips`]).
+/// Next to nothing, so that the parts move freely, and far above the round-off of a factorization;
+/// the length of the step does not come from it but from the work of the residual along it.
+pub(super) const GRIP: f64 = 1e-3;
 
 /// The share of the interference applied at load factor `lambda` of a step that started with the
 /// share `start` of it: like the loads, it goes from what the step starts with to all of it.
@@ -181,10 +200,34 @@ pub(super) fn missing(pairs: &[Vec<Found>], corner_index: &[Vec<usize>], gap: &[
 }
 
 impl Interface {
-    /// The share of its interference that a fit has not pressed the surfaces apart by at `state`
-    /// (0 for any other contact).
-    pub fn interference_error(&self, state: &State) -> f64 {
-        self.fit.as_ref().filter(|f| f.size > 0.0).map_or(0.0, |f| state.missing / f.size)
+    /// How far a fit is from pressed in at `state`, computed with `multipliers`: the share of its
+    /// interference that is missing, and with friction the largest difference of a node's pressure
+    /// from the multiplier that bounds its friction, over the largest pressure (0 for any other
+    /// contact).
+    pub fn interference_error(&self, multipliers: &[f64], state: &State) -> f64 {
+        let missing = self.fit.as_ref().filter(|f| f.size > 0.0).map_or(0.0, |f| state.missing / f.size);
+        let largest = state.pressure.iter().fold(0.0f64, |m, p| m.max(*p));
+        if !self.rubs_a_fit() || largest <= 0.0 {
+            return missing;
+        }
+        let behind = state.pressure.iter().zip(multipliers).fold(0.0f64, |m, (p, l)| m.max((p - l).abs()));
+        missing.max(behind / largest)
+    }
+
+    /// Whether friction acts on an interference fit.
+    pub fn rubs_a_fit(&self) -> bool {
+        self.friction.is_some() && self.fit.as_ref().is_some_and(|f| f.size > 0.0)
+    }
+
+    /// The pressure that bounds the friction of node `i` of a fit with the penalty `eps` while the
+    /// share `applied` of the interference is pressed in: the multiplier of the last augmentation,
+    /// or before the first one the penalty's share of what the interference grew by since the last
+    /// converged increment. `None` where neither presses (and for any other contact): the node's own.
+    pub(super) fn friction_pressure(&self, i: usize, eps: f64, committed: &Committed, applied: f64) -> Option<f64> {
+        let fit = self.fit.as_ref().filter(|_| self.rubs_a_fit())?;
+        let multiplier = committed.multipliers.get(i).copied().unwrap_or(0.0);
+        let grown = eps * (applied - committed.interference) * fit.growth.get(i).copied().unwrap_or(0.0);
+        [multiplier, grown].into_iter().find(|p| *p > 0.0)
     }
 
     /// Look as far as the interference will press the surfaces, applied by shares in

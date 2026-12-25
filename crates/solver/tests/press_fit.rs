@@ -440,11 +440,11 @@ fn no_interference_on_touching_surfaces_changes_nothing() {
 fn many_increments_and_cutbacks_reach_the_fit_of_one() {
     let shape = Shape { shaft: [6, 2], hub: [6, 3], ..Shape::default() };
     let tolerances = Tolerances { force: 1e-9, displacement: 1e-8, energy: 1e-14 };
-    // (interference, increment, whether it is cut back)
-    for (delta, sizes) in [(DELTA, [(1.0, false), (0.1, false)]), (6e-4, [(1.0, true), (0.02, false)])] {
+    // (interference, friction, increment, whether it is cut back)
+    for (delta, mu, sizes) in [(DELTA, 0.1, [(1.0, false), (0.1, false)]), (6e-4, 0.0, [(1.0, true), (0.02, false)])] {
         let [one, many] = sizes.map(|(size, cut)| {
             let settings = NonlinearStatic { initial_increment: size, max_increment: size, tolerances, ..NonlinearStatic::default() };
-            let contact = Contact { friction: Friction::coulomb(0.1), ..fit(Interference::Length(delta)) };
+            let contact = Contact { friction: Friction::coulomb(mu), ..fit(Interference::Length(delta)) };
             let r = Built::new(&shape, contact, settings).solve();
             let h = r.nonlinear.as_ref().unwrap();
             assert_eq!(h.increments.iter().any(|i| i.cutback.is_some()), cut, "{delta} by {size}");
@@ -544,32 +544,94 @@ fn a_pressed_shaft_slips_at_the_friction_of_its_pressure() {
     assert!(forces.iter().all(|f| *f < 1.01 * holds), "{forces:?}");
 }
 
-/// A force of half of what the fit carries does not pull the shaft out: friction holds it.
-#[test]
-fn a_pressed_shaft_holds_a_force_below_its_friction() {
-    let (mu, length) = (0.15, 0.02);
-    let shape = Shape { shaft: [8, 4], hub: [12, 6], length, ..Shape::default() };
-    let mut b = Built::new(&shape, Contact { friction: Friction::coulomb(mu), ..fit(Interference::Length(DELTA)) }, linear());
-    // Axially free, so that only friction holds the shaft, in the hub held at its outside.
+/// A hollow shaft in a hub, both free along the axis, the hub held at its outside: only friction
+/// holds the shaft.
+fn free_shaft(shaft: [usize; 2], hub: [usize; 2], contact: Contact, settings: NonlinearStatic) -> Built {
+    let shape = Shape { shaft, hub, length: 0.02, ..Shape::default() };
+    let mut b = Built::new(&shape, contact, settings);
     for name in ["shaft_ends", "hub_ends"] {
         b.model.set_boundary_condition_active("Press", name, false).unwrap();
     }
     b.hold("hub_outside", HUB, [None, Some(0.0), None, None, None, None], |x| near(x[0], C));
-    let pressed = b.solve();
-    let carries = mu * pressed.contacts[0].normal_force;
-    let nodes = b.nodes(SHAFT, |x| near(x[1], length));
-    b.model.add_set("end", Set { nodes, ..Set::default() }).unwrap();
-    b.model
-        .add_load("pull", Load::Force { target: Target::Set("end".into()), vector: [0.0, 0.5 * carries, 0.0], distribution: Distribution::Total })
-        .unwrap();
-    let mut pull = Step::new("Pull", Procedure::NonlinearStatic(NonlinearStatic { continues_from: Some("Press".into()), ..linear() }));
-    pull.boundary_conditions.insert("hub_outside".into());
-    pull.loads.insert("pull".into());
-    b.model.add_step(pull, None).unwrap();
-    let pulled = solve_nonlinear_from(&b.model, Some("Pull"), &Limits::default(), Some(&pressed)).unwrap();
-    let c = &pulled.contacts[0];
-    assert!(c.status.contains(&Status::Stick), "{:?}", c.status);
-    assert!(off(c.force[1].abs(), 0.5 * carries) < 1e-3, "{} against {}", c.force[1], 0.5 * carries);
+    b
+}
+
+/// The surfaces of a contact the other way round.
+fn swapped(contact: Contact) -> Contact {
+    let ContactSurfaces::Pair { main, secondary } = contact.surfaces else { panic!("a pair") };
+    Contact { surfaces: ContactSurfaces::Pair { main: secondary, secondary: main }, ..contact }
+}
+
+/// Parts that are free along the axis contract differently as they are pressed together and slide
+/// on each other near their ends. On every mesh, with either surface as the main one, the step
+/// presses them in without friction that exceeds μ p at a node or adds up to a force on the free
+/// shaft, and the normal force settles as the mesh is refined.
+#[test]
+fn free_ends_slide_while_a_fit_with_friction_is_pressed() {
+    let mu = 0.15;
+    let rough = Contact { friction: Friction::coulomb(mu), ..fit(Interference::Length(DELTA)) };
+    for large in [false, true] {
+        let settings = NonlinearStatic { nonlinear_geometry: large, ..NonlinearStatic::default() };
+        for contact in [rough.clone(), swapped(rough.clone())] {
+            let mut forces = Vec::new();
+            for (shaft, hub) in [([8, 4], [12, 6]), ([16, 8], [24, 12]), ([16, 16], [24, 20])] {
+                let r = free_shaft(shaft, hub, contact.clone(), settings.clone()).solve();
+                let c = &r.contacts[0];
+                assert_eq!(c.interference, Some(DELTA));
+                assert!(c.status.contains(&Status::Stick) && c.status.contains(&Status::Slip), "{:?}", c.status);
+                for (t, p) in c.shear.iter().zip(&c.pressure) {
+                    let t = t.iter().map(|t| t * t).sum::<f64>().sqrt();
+                    assert!(t <= mu * p * 1.001, "{t} above {mu} × {p}");
+                }
+                assert!(c.force[1].abs() < 1e-5 * mu * c.normal_force, "{:?}", c.force);
+                assert!(r.nonlinear.as_ref().unwrap().increments.len() <= 12);
+                forces.push(c.normal_force);
+            }
+            println!("finite {large}: normal force {:.4} {:.4} {:.4} N", forces[0], forces[1], forces[2]);
+            assert!(off(forces[1], forces[2]) < 1e-3 && off(forces[1], forces[2]) < 0.5 * off(forces[0], forces[2]), "{forces:?}");
+        }
+    }
+}
+
+/// A force on its end pulls the shaft out when it exceeds the friction μ N the fit carries, with
+/// the normal force N that is left on the pulled shaft, which contracts: a step to below that
+/// converges, with the whole force in the joint; one beyond it has no equilibrium, stops where the
+/// friction ends and says so.
+#[test]
+fn a_force_pulls_the_shaft_out_at_its_friction() {
+    let mu = 0.15;
+    let rough = Contact { friction: Friction::coulomb(mu), ..fit(Interference::Length(DELTA)) };
+    for contact in [rough.clone(), swapped(rough)] {
+        let mut b = free_shaft([8, 4], [12, 6], contact, linear());
+        let pressed = b.solve();
+        let nodes = b.nodes(SHAFT, |x| near(x[1], b.shape.length));
+        b.model.add_set("end", Set { nodes, ..Set::default() }).unwrap();
+        let pull = |share: f64| {
+            let mut model = b.model.clone();
+            let force = share * mu * pressed.contacts[0].normal_force;
+            let load = Load::Force { target: Target::Set("end".into()), vector: [0.0, force, 0.0], distribution: Distribution::Total };
+            model.add_load("pull", load).unwrap();
+            let mut step = Step::new("Pull", Procedure::NonlinearStatic(NonlinearStatic { continues_from: Some("Press".into()), ..linear() }));
+            step.boundary_conditions.insert("hub_outside".into());
+            step.loads.insert("pull".into());
+            model.add_step(step, None).unwrap();
+            (force, solve_nonlinear_from(&model, Some("Pull"), &Limits::default(), Some(&pressed)))
+        };
+        let mut holds = 0.0;
+        for share in [0.5, 0.8, 0.95] {
+            let (force, pulled) = pull(share);
+            let c = &pulled.unwrap().contacts[0];
+            assert!(off(c.force[1].abs(), force) < 1e-5, "{} of {force}", c.force[1]);
+            assert!(c.status.contains(&Status::Stick), "{:?}", c.status);
+            holds = mu * c.normal_force;
+        }
+        let (force, pulled) = pull(1.05);
+        let refused = pulled.unwrap_err().to_string();
+        assert!(refused.contains("slide on each other as a whole"), "{refused}");
+        let reached = refused.split("load factor ").nth(1).and_then(|s| s.split(' ').next()).and_then(|s| s.parse::<f64>().ok()).unwrap();
+        println!("pulled out at {:.1} N, μ N = {holds:.1} N", reached * force);
+        assert!(off(reached * force, holds) < 5e-3, "{} against {holds}", reached * force);
+    }
 }
 
 /// Finite sliding (what a step does unless it is told otherwise) presses the parts to the same

@@ -240,6 +240,10 @@ pub struct Committed {
     /// The share of an interference fit applied (0 without one).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub interference: f64,
+    /// Within an increment: sliding nodes keep [`interference::GRIP`] of their stiffness along the
+    /// slip in the tangent, which parts that slide on each other as a whole would make singular.
+    #[serde(skip)]
+    pub grips: bool,
 }
 
 fn is_zero(v: &f64) -> bool {
@@ -1249,7 +1253,7 @@ impl Interface {
             multipliers: vec![0.0; n],
             traction: if friction { vec![[0.0; 3]; n] } else { Vec::new() },
             slipping: vec![false; if friction { n } else { 0 }],
-            interference: 0.0,
+            ..Committed::default()
         }
     }
 
@@ -1435,6 +1439,8 @@ impl Interface {
     /// the coupling to the pressure (μ t̂ ⊗ ∂p_A/∂x, not symmetric) and the change of B with the
     /// geometry: the factorization stays symmetric and the residual exact, so only the rate of
     /// convergence can suffer while nodes slip.
+    /// On an interference fit the cone is that of the last augmentation's pressure
+    /// ([`Interface::friction_pressure`]), which leaves no coupling to the pressure out.
     #[allow(clippy::too_many_arguments)]
     fn friction(
         &self,
@@ -1510,16 +1516,18 @@ impl Interface {
             let slip = total.get(i).copied().unwrap_or_default().map(|w| w / area);
             let trial: Vec3 = std::array::from_fn(|k| old[k] - along * normal[k] - eps * slip[k]);
             let mu = if committed.slipping.get(i).copied().unwrap_or(false) { law.kinetic_coefficient() } else { law.static_coefficient };
-            let (limit, size) = (mu * p, norm(trial));
+            let presses = self.friction_pressure(i, eps, committed, state.interference).unwrap_or(p);
+            let (limit, size) = (mu * presses, norm(trial));
             let (traction, slipping, m) = if size <= limit {
                 (trial, false, std::array::from_fn(|k| std::array::from_fn(|l| if k == l { eps / area } else { 0.0 })))
             } else {
                 let dir = trial.map(|c| c / size);
                 let c = eps * limit / (size * area);
+                let along = if committed.grips { 1.0 - interference::GRIP } else { 1.0 };
                 (
                     dir.map(|d| limit * d),
                     true,
-                    std::array::from_fn(|k| std::array::from_fn(|l| c * (if k == l { 1.0 } else { 0.0 } - dir[k] * dir[l]))),
+                    std::array::from_fn(|k| std::array::from_fn(|l| c * (if k == l { 1.0 } else { 0.0 } - along * dir[k] * dir[l]))),
                 )
             };
             if let (Some(t), Some(g), Some(s), Some(mm)) =
@@ -1622,7 +1630,7 @@ impl Interface {
             status,
             force,
             normal_force: normal.iter().sum(),
-            closed_area: Some(state.support.iter().zip(&state.pressure).filter(|(_, p)| **p > 0.0).map(|(a, _)| a).sum()),
+            closed_area: Some(state.support.iter().zip(&state.pressure).filter(|(_, p)| **p > 0.0).fold(0.0, |sum, (a, _)| sum + a)),
             interference: self.fit.as_ref().map(|f| state.interference * f.size),
             penetration,
             augmentations,

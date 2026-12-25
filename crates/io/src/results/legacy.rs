@@ -217,7 +217,7 @@ struct ContactState {
 
 impl From<ContactState> for Committed {
     fn from(ContactState { multipliers, traction, slipping }: ContactState) -> Committed {
-        Committed { multipliers, traction, slipping, interference: 0.0 }
+        Committed { multipliers, traction, slipping, ..Committed::default() }
     }
 }
 

@@ -382,6 +382,14 @@ const LINE_SEARCH_ACCEPT: f64 = 0.8;
 /// Line search: most trial steps, and the range of the step.
 const LINE_SEARCH_TRIALS: usize = 5;
 const LINE_SEARCH_MIN: f64 = 0.1;
+
+/// The step of an interference fit with friction ([`Run::bracketed_step`]): the share of the first
+/// residual work it may leave, and its most trials. The work falls in proportion to the step up to
+/// the point where a node comes to rest, so a half is met on the way there by no step shorter than
+/// half of it, and the way that is left at least halves with every iteration. Twenty bisections
+/// would find the point to 1e-6 of the step.
+const BRACKET_ACCEPT: f64 = 0.5;
+const BRACKET_TRIALS: usize = 20;
 /// Cutback factor of a failed increment, growth after fast ones and shrinking after slow ones.
 const CUTBACK: f64 = 0.25;
 const GROWTH: f64 = 1.5;
@@ -1341,6 +1349,8 @@ impl Run<'_> {
         // before the last (chattering).
         let mut sets = (None, active_sets(&eval));
         let mut flips = 0usize;
+        let rubs = self.rubs();
+        let mut slides = false;
         let max_iterations = usize::try_from(self.settings.max_iterations).unwrap_or(usize::MAX);
         for _ in 0..max_iterations {
             fieldcraft_model::progress::check().map_err(Error::from)?;
@@ -1356,7 +1366,21 @@ impl Run<'_> {
             }
             self.iterations += 1;
             let first = self.force_floor.is_none();
-            let (factor, prep) = self.assemble_and_factor(&current, &mut eval, first)?;
+            let (factor, prep) = match self.assemble_and_factor(&current, &mut eval, first) {
+                // Every node of a fit slides, but where some do not slide the way the load moves
+                // the parts, these come to rest once they have moved on, and hold.
+                Err(Failure::Cutback(_)) if rubs => {
+                    slides = true;
+                    self.contact.iter_mut().for_each(|c| c.grips = true);
+                    let held = self.state(&current, lambda, true);
+                    self.contact.iter_mut().for_each(|c| c.grips = false);
+                    self.assemble_and_factor(&current, &mut held?, first)?
+                }
+                factored => {
+                    slides = false;
+                    factored?
+                }
+            };
             let mut dq = r.clone();
             prep.solve(&factor, &mut dq)?;
             if dq.iter().any(|v| !v.is_finite()) {
@@ -1401,13 +1425,19 @@ impl Run<'_> {
             if (it.force <= tol.force && it.displacement <= tol.displacement && energy_met) || it.force <= ROUND_OFF * tol.force {
                 return Ok(Converged { state: current, evaluation: eval, energy: first_energy });
             }
+            // The friction of a fit is not cut back for it: while the nodes that slide are found, each
+            // that is still wrong leaves all of its friction in the residual, whatever the increment.
             history.push(it.force);
             if let [.., a, b, c] = history[..]
                 && c > b
                 && b > a
+                && !rubs
             {
                 return Err(Failure::Cutback(format!("the residual grows ({a:.2e}, {b:.2e}, {c:.2e} of the force scale)")));
             }
+        }
+        if slides {
+            return Err(Failure::Cutback("the parts of an interference fit slide on each other as a whole: its friction carries no more".into()));
         }
         Err(Failure::Cutback(format!("no convergence in {} iterations", self.settings.max_iterations)))
     }
@@ -1436,7 +1466,7 @@ impl Run<'_> {
             let (mut error, mut missing) = (0.0f64, 0.0f64);
             for ((i, l), s) in self.problem.contacts.iter().zip(&self.contact).zip(&c.evaluation.contact) {
                 error = error.max(i.augmentation_error(&l.multipliers, s));
-                missing = missing.max(i.interference_error(s));
+                missing = missing.max(i.interference_error(&l.multipliers, s));
             }
             let pressed = missing <= self.settings.tolerances.force;
             if error <= contact::GAP_TOLERANCE && pressed {
@@ -1465,12 +1495,87 @@ impl Run<'_> {
         }
     }
 
+    /// Whether friction acts on an interference fit ([`Interface::rubs_a_fit`]).
+    fn rubs(&self) -> bool {
+        self.problem.contacts.iter().any(Interface::rubs_a_fit)
+    }
+
+    /// The step along `dq` from `state` for the friction of an interference fit, of which `full` is
+    /// the state at the whole step: the whole step, unless the residual then works against it by
+    /// more than [`BRACKET_ACCEPT`] of its first work `g0`. Then the root of the work between the two
+    /// is closed in on (regula falsi with the Illinois modification, as H. Matthies, G. Strang,
+    /// *The solution of nonlinear finite element equations*, IJNME 14:1613–1626, 1979): the
+    /// work falls suddenly where a node that slides comes to rest, and steps short of that point
+    /// would only creep up to it.
+    fn bracketed_step(
+        &mut self,
+        state: &NonlinearState,
+        dq: &[f64],
+        lambda: f64,
+        g0: f64,
+        full: std::result::Result<Evaluation, Failure>,
+    ) -> std::result::Result<(f64, Evaluation), Failure> {
+        let accept = BRACKET_ACCEPT * g0.abs();
+        // The ends of the bracket; a step that inverts an element is as bad as one that far beyond.
+        let (mut low, mut high) = ((0.0, g0), (1.0, -g0));
+        match full {
+            Ok(e) => {
+                let g = dot(dq, &self.problem.free_residual_at(&e, lambda));
+                if g.abs() <= accept || g * g0 > 0.0 {
+                    return Ok((1.0, e));
+                }
+                high.1 = g;
+            }
+            Err(Failure::Cutback(_)) => {}
+            Err(f) => return Err(f),
+        }
+        let (mut best, mut last) = (None, 0.0f64);
+        for _ in 0..BRACKET_TRIALS {
+            let s: f64 = (low.0 * high.1 - high.0 * low.1) / (high.1 - low.1);
+            if !(s > low.0 && s < high.0) {
+                break;
+            }
+            let trial = self.problem.advance_state(state, dq, s, lambda);
+            let g = match self.state(&trial, lambda, false) {
+                Ok(e) => {
+                    let g = dot(dq, &self.problem.free_residual_at(&e, lambda));
+                    if best.is_none_or(|(_, b): (f64, f64)| g.abs() < b) {
+                        best = Some((s, g.abs()));
+                    }
+                    g
+                }
+                Err(Failure::Cutback(_)) => -g0,
+                Err(f) => return Err(f),
+            };
+            if g.abs() <= accept {
+                break;
+            }
+            // The end that stays twice in a row counts half.
+            if g * g0 > 0.0 {
+                low = (s, g);
+                high.1 *= if last * g > 0.0 { 0.5 } else { 1.0 };
+            } else {
+                high = (s, g);
+                low.1 *= if last * g > 0.0 { 0.5 } else { 1.0 };
+            }
+            last = g;
+        }
+        let Some((s, _)) = best else {
+            return Err(Failure::Cutback("every step along the Newton correction inverts an element".into()));
+        };
+        let chosen = self.problem.advance_state(state, dq, s, lambda);
+        self.state(&chosen, lambda, true).map(|e| (s, e))
+    }
+
     /// The line search along `dq` from `state`: the accepted step and the state there (with the
     /// tangent).
     fn line_search(&mut self, state: &NonlinearState, dq: &[f64], lambda: f64, g0: f64) -> std::result::Result<(f64, Evaluation), Failure> {
         let full_state = self.problem.advance_state(state, dq, 1.0, lambda);
         // The full step, with its tangent (taken in most iterations).
         let full = self.state(&full_state, lambda, true);
+        if self.rubs() {
+            return self.bracketed_step(state, dq, lambda, g0, full);
+        }
         if !self.settings.line_search {
             return full.map(|e| (1.0, e));
         }

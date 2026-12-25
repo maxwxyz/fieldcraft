@@ -887,6 +887,7 @@ fn read_end_state<S: ReadStore + ?Sized>(
             traction: t,
             slipping,
             interference: next_of(&mut interference, "end_state_contacts")?,
+            ..Default::default()
         });
     }
     let temperatures = if temperatures {

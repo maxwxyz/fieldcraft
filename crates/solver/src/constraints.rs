@@ -610,7 +610,7 @@ fn active_dofs(layout: &DofLayout, extra: impl Iterator<Item = usize>, rows: &[R
 }
 
 /// A sparse list of (index, coefficient) per row.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 struct Terms {
     ptr: Vec<usize>,
     idx: Vec<usize>,
@@ -1633,6 +1633,13 @@ impl Reduction {
     /// Free equations.
     pub fn neq(&self) -> usize {
         self.eq_dof.len()
+    }
+
+    /// Whether [`Reduction::reduce`] gives the same bits for one matrix here and with `other`, the
+    /// reduction of another linear step on the same mesh: the same T_f, equation numbers included.
+    /// The values the steps prescribe play no part in it.
+    pub(crate) fn reduces_like(&self, other: &Reduction) -> bool {
+        self.has_dependents == other.has_dependents && self.free == other.free
     }
 
     /// T_fᵀ A T_f for each matrix, all over the mesh's degrees of freedom and on one pattern

@@ -419,11 +419,6 @@ mod tests {
             let pair = fieldcraft_model::ContactSurfaces::Pair { main: "root".into(), secondary: "tip".into() };
             let penetration = fieldcraft_model::InitialPenetration::Interference(interference);
             let mut m = m.clone();
-            for name in ["root", "tip"] {
-                if m.set(name).is_none() {
-                    m.add_set(name, fieldcraft_model::Set::default()).unwrap();
-                }
-            }
             m.add_contact("Fit", fieldcraft_model::Contact { initial_penetration: penetration, ..fieldcraft_model::Contact::new(pair) }).unwrap();
             text(&rows(&m, Def::Contact, "Fit", &mm).unwrap())
         };

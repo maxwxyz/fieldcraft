@@ -2234,7 +2234,8 @@ const PAIR_PENETRATION: Field = either(
     "initial_penetration",
     "Initial penetration",
     &[
-        unit("adjust", "Adjust nodes").help("Overlaps are taken out of the gap: the surfaces start touching, without stress."),
+        unit("adjust", "Adjust nodes")
+            .help("The surfaces start touching, without stress: explicit steps move the nodes, nonlinear static steps take the overlap out of the gap."),
         unit("refuse", "Refuse").help("A node that starts inside the main surface is an error that names it."),
         name_or_value(
             "interference",

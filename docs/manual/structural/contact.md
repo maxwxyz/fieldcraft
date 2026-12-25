@@ -617,9 +617,10 @@ length of zero on
 surfaces that touch gives the plain contact bit for bit. One increment, ten, and an interference
 that needs cutbacks give the same fit to 10⁻⁷; the steps that continue hold it. Moved along its axis
 as a whole the shaft slides at 44 783 N (2 π b L μ p = 44 742 N, 0.09 %); a force on the end of a
-shaft that is free to contract pulls it out at 40 261 N (μ N = 40 295 N with the normal force left
-on it, 0.08 %). With free ends and friction the fit is pressed in on three meshes,
-either surface the main one, small and finite sliding, and the normal force settles to 0.01 %.
+shaft that is free to contract pulls it out at 40 262 N (μ N = 40 295 N with the normal force left
+on it, 0.08 %). With free ends and friction the fit is pressed in with
+either surface the main one, small and finite sliding, and over three meshes (heavy) the normal
+force settles to 0.01 %.
 
 ## Limitations
 

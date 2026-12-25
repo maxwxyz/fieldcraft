@@ -1,0 +1,154 @@
+{
+ "title": "Load combinations of a cantilever: end force and distributed load (hex20)",
+ "kind": "theory",
+ "source": "Timoshenko and Gere, Mechanics of Materials (superposition; beam with shear deformation: δ = PL³/3EI + PL/κGA under an end force, δ = wL⁴/8EI + wL²/2κGA under a distributed load, κ = 5/6 for a rectangle; σ = Mc/I); Cowper, J. Appl. Mech. 33 (1966) 335–340 for the shear coefficient",
+ "quantities": [
+  {
+   "id": "sum_tip_uz",
+   "quantity": "1.5 End − 0.8 Spread: tip deflection u_z at (10, 0.5, 0.5)",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Sum",
+     "at": [
+      [
+       10.0,
+       0.5,
+       0.5
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/displacement/2"
+   },
+   "value": -3.6168,
+   "tolerance": {
+    "relative": 0.005
+   },
+   "reason": "beam theory vs 3D elasticity: the shear coefficient and the fully clamped end change the tip deflection by a few tenths of a percent at L/h = 10"
+  },
+  {
+   "id": "turned_tip_uz",
+   "quantity": "0.5 End − 1.5 Spread: tip deflection u_z at (10, 0.5, 0.5), up",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Turned",
+     "at": [
+      [
+       10.0,
+       0.5,
+       0.5
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/displacement/2"
+   },
+   "value": 2.524,
+   "tolerance": {
+    "relative": 0.005
+   },
+   "reason": "beam theory vs 3D elasticity: the shear coefficient and the fully clamped end change the tip deflection by a few tenths of a percent at L/h = 10"
+  },
+  {
+   "id": "sum_sxx",
+   "quantity": "1.5 End − 0.8 Spread: σ_xx on top at mid-span (5, 0.5, 1)",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Sum",
+     "at": [
+      [
+       5.0,
+       0.5,
+       1.0
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/stress/0"
+   },
+   "value": 33.0,
+   "tolerance": {
+    "relative": 0.005
+   },
+   "reason": "beam theory leaves out the stress the pressure adds across the depth, w/5 = 0.04 per unit factor"
+  },
+  {
+   "id": "turned_sxx",
+   "quantity": "0.5 End − 1.5 Spread: σ_xx on top at mid-span (5, 0.5, 1)",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Turned",
+     "at": [
+      [
+       5.0,
+       0.5,
+       1.0
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/stress/0"
+   },
+   "value": -7.5,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "beam theory leaves out the stress the pressure adds across the depth, w/5 = 0.04 per unit factor: 0.8 % of this small sum"
+  },
+  {
+   "id": "turned_mises",
+   "quantity": "0.5 End − 1.5 Spread: von Mises stress at the bottom at mid-span (5, 0.5, 0), from the summed tensor",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Turned",
+     "at": [
+      [
+       5.0,
+       0.5,
+       0.0
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/von_mises"
+   },
+   "value": 7.5,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "the magnitude of σ_xx; the factored von Mises stresses of the steps would add to −7.5"
+  },
+  {
+   "id": "sum_reaction",
+   "quantity": "1.5 End − 0.8 Spread: total reaction z",
+   "measure": {
+    "command": "results.reactions",
+    "params": {
+     "step": "Sum"
+    },
+    "pointer": "/total/force/2"
+   },
+   "value": -0.1,
+   "tolerance": {
+    "absolute": 1e-09
+   },
+   "reason": "equilibrium holds to rounding"
+  },
+  {
+   "id": "sum_root_moment",
+   "quantity": "1.5 End − 0.8 Spread: moment of the reactions about y at the root",
+   "measure": {
+    "command": "results.reactions",
+    "params": {
+     "step": "Sum"
+    },
+    "pointer": "/total/moment/1"
+   },
+   "value": -7.0,
+   "tolerance": {
+    "relative": 1e-09
+   },
+   "reason": "equilibrium holds to rounding"
+  }
+ ]
+}

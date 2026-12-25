@@ -58,7 +58,8 @@ fn a_steel_block_weighs_what_it_should_without_a_step() {
     close(&r["inertia"], &[xx, yy, zz, 0.0, 0.0, 0.0], 1e-12);
     assert_eq!(numbers(&r["inertia"])[3..], [0.0; 3], "round-off is not a product of inertia");
     close(&r["principal_inertia"], &[xx, yy, zz], 1e-12);
-    assert_eq!(numbers(&r["principal_axes"][0]), [1.0, 0.0, 0.0]);
+    let axes: Vec<f64> = r["principal_axes"].as_array().unwrap().iter().flat_map(numbers).collect();
+    assert!(axes[0] == 1.0 && axes.iter().all(|v| [0.0, 1.0].contains(&v.abs())), "along the block's edges: {axes:?}");
     // About the corner: m (b² + c²)/3, and Ixy = −∫ x y dm < 0.
     let m = 6.28e-4;
     let corner = [m * 800.0 / 3.0, m * 40_400.0 / 3.0, m * 40_400.0 / 3.0, -m * 1000.0, -m * 1000.0, -m * 100.0];

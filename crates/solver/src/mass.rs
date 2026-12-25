@@ -74,6 +74,10 @@ pub struct RigidMass {
     inertia: Mat3,
 }
 
+/// A product of inertia below this fraction of the tensor's largest component is round-off of the
+/// sums over the elements (1e-15 to 1e-13 of it).
+const ROUND_OFF: f64 = 1e-12; // unit-factors: relative to the tensor's largest component
+
 /// Principal moments of inertia, smallest first, and the unit direction of each: a right-handed
 /// set, the first two with their largest component positive.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -129,7 +133,14 @@ impl RigidMass {
         if scale == 0.0 {
             return Some(Principal { moments: [0.0; 3], axes: AXES });
         }
-        let (values, vectors) = symmetric_eigen(&j.map(|row| row.map(|v| v / scale)))?;
+        // Round-off in the products would turn the axes of equal moments by any angle.
+        let tensor = std::array::from_fn(|r| {
+            std::array::from_fn(|c| {
+                let v = j[r][c] / scale;
+                if r != c && v.abs() < ROUND_OFF { 0.0 } else { v }
+            })
+        });
+        let (values, vectors) = symmetric_eigen(&tensor)?;
         let mut order = [0, 1, 2];
         order.sort_by(|a, b| values[*a].total_cmp(&values[*b]));
         let direction = |k: usize| {

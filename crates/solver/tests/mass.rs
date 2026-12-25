@@ -139,6 +139,9 @@ fn a_block_has_the_closed_form_mass_and_inertia_wherever_it_is() {
         let got = mass(&straight);
         check(&got.total, m, [0.1, 0.01, 0.01], &diagonal(cuboid(m, size)), 1e-13);
         assert!((got.volume - m / RHO).abs() < 1e-13 * m / RHO && got.is_complete());
+        // Its square section has two equal moments; round-off does not turn their axes.
+        let axes = got.total.principal().unwrap().axes;
+        assert!(axes.iter().flatten().all(|v| [0.0, 1.0].contains(&v.abs())), "the block's own axes: {axes:?}");
 
         let origin = [1e5, -3e5, 2e5];
         let far = |p: Vec3| {

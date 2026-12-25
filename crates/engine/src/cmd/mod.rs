@@ -47,6 +47,7 @@ mod fluid_forces;
 mod fluid_measure;
 mod fluid_region;
 mod library;
+mod mass;
 mod midsurface;
 mod mirror;
 mod model;
@@ -198,6 +199,7 @@ pub static ALL: &[CommandSpec] = &[
     tags::TAG_CLEAR,
     model::UNITS,
     model::CHECK,
+    mass::MASS,
     model::SET_RESOLVE,
     define::SET_CREATE,
     define::SET_EDIT,

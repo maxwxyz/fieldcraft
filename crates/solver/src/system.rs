@@ -428,19 +428,22 @@ pub enum StructuralKernel {
 
 impl Structural {
     pub fn kernel(&self) -> Result<StructuralKernel> {
-        let k = match self.section {
-            Section::Shell(s) => Shell::new(self.kind, &self.xyz, s).map(StructuralKernel::Shell),
-            Section::Beam { section, orientation } if self.kind == ElementKind::Beam3 => {
-                Beam3::new(&self.xyz, orientation, section).map(|b| StructuralKernel::Beam3(Box::new(b)))
-            }
-            Section::Beam { section, orientation } => Beam::new(&self.xyz, orientation, section).map(StructuralKernel::Beam),
-            Section::AxiShell(s) => AxiShell::new(&self.xyz, s).map(StructuralKernel::AxiShell),
-        };
-        k.map_err(|e| Error::element(self.label, e))
+        StructuralKernel::new(self.kind, &self.xyz, &self.section).map_err(|e| Error::element(self.label, e))
     }
 }
 
 impl StructuralKernel {
+    pub fn new(kind: ElementKind, xyz: &[[f64; 3]], section: &Section) -> fieldcraft_fem::Result<StructuralKernel> {
+        match *section {
+            Section::Shell(s) => Shell::new(kind, xyz, s).map(StructuralKernel::Shell),
+            Section::Beam { section, orientation } if kind == ElementKind::Beam3 => {
+                Beam3::new(xyz, orientation, section).map(|b| StructuralKernel::Beam3(Box::new(b)))
+            }
+            Section::Beam { section, orientation } => Beam::new(xyz, orientation, section).map(StructuralKernel::Beam),
+            Section::AxiShell(s) => AxiShell::new(xyz, s).map(StructuralKernel::AxiShell),
+        }
+    }
+
     pub fn stiffness(&self) -> fieldcraft_fem::Result<Matrix> {
         match self {
             StructuralKernel::Shell(s) => s.stiffness(),
@@ -476,7 +479,7 @@ impl StructuralKernel {
 }
 
 /// The matrix with `values` on its diagonal.
-fn diagonal(values: &[f64]) -> Matrix {
+pub(crate) fn diagonal(values: &[f64]) -> Matrix {
     let mut m = Matrix::zeros(values.len());
     for (i, v) in values.iter().enumerate() {
         m.add(i, i, *v);
@@ -642,6 +645,12 @@ impl Mesh {
     /// The kind of a degree of freedom.
     pub fn kind(&self, dof: usize) -> Option<DofKind> {
         self.layout.locate(dof).map(|(_, kind)| kind)
+    }
+
+    /// The position of layout slot `slot` (a mesh node or reference point).
+    pub(crate) fn slot_xyz(&self, slot: usize) -> Result<[f64; 3]> {
+        let point = || slot.checked_sub(self.labels.len()).and_then(|k| self.points.get(k)).map(|p| p.xyz);
+        self.xyz.get(slot).copied().or_else(point).ok_or_else(|| Error::Internal(format!("degree of freedom slot {slot} has no position")))
     }
 
     /// What a degree of freedom is, in the user's terms.

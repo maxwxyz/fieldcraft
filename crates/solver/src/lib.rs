@@ -55,6 +55,7 @@ pub mod scalar;
 pub mod section;
 pub mod sparse;
 pub mod system;
+mod tem;
 pub mod tie;
 
 pub use analysis::{

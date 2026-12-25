@@ -357,7 +357,7 @@ The reply of `solve.nonlinear`:
 | `iterations` | Newton iterations over the step |
 | `frames`, `load_factor` | The load factor of every frame (from 0) and the last one |
 | `critical_points` | Arc length: `kind` (limit or bifurcation), `increment`, `load_factor`, `negative_before`, `negative_after` |
-| `contacts` | Per contact: `normal_force`, `force`, `max_pressure`, `closed_nodes`, `slipping_nodes`, `penetration`, `augmentations` |
+| `contacts` | Per contact: `normal_force`, `force`, `max_pressure`, `closed_nodes`, `closed_area`, `interference` (of an [interference fit](contact.md#interference-fits)), `slipping_nodes`, `penetration`, `augmentations` |
 | `max_displacement`, `max_von_mises`, `max_plastic_strain` | The largest values and where |
 | `applied_total`, `reaction_total` | Load and reaction resultants |
 | `reference_points` | Each coupled point's six displacements and reactions |

@@ -9,8 +9,10 @@ algorithm, output, verification, limitations, implementation and references.
 
 ## Analyses
 
-A step's procedure decides which solver runs it. `solve.run` solves every step in order; each
-`solve.*` command solves one.
+A step's procedure decides which solver runs it. `solve.run` solves every step in order (the
+linear static ones in a row, to
+[share a factorization](structural/linear-static.md#several-load-cases)); each `solve.*` command
+solves one.
 
 | Procedure | Command | Solver | Precision | Page |
 |---|---|---|---|---|

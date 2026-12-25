@@ -217,6 +217,21 @@ recovery; it is not a design certification.
 Every step is bounded: the work is fixed by the model size, and the only caps are `max_dofs` and
 `max_factor_entries`.
 
+### Several load cases
+
+`solve.run` solves the linear static steps of a model with one solver (`StaticSolver`). The mesh,
+the pattern and K are formed once: no step changes them. K_ff depends on the step through T_f
+alone, that is on which degrees of freedom are held or follow others, not on the values they are
+held at. While T_f is the same as in the step before, its factor is used again, and the step
+takes one more solution with it (several load vectors on one factorized matrix: Cook et al. 2002).
+The loads, the temperatures and the values of the boundary conditions may differ. Another T_f
+replaces the factor: only one is held at a time.
+
+For this, `solve.run` solves the linear static steps in a row, where the first of them stands in
+the model, and among them those with the same boundary conditions one after another. The reply
+lists the steps in the model's order. Each result is the one `solve.static` gives for the step
+alone, bit for bit.
+
 ## Output
 
 The reply (in the display units):
@@ -329,6 +344,7 @@ probe at the foot's end lies within 0.13 % of the fine tet10 solution.
 | Field transfer of uniform and linear fields, tet4, tet10, wedge6, pyramid5, hex8, hex20 | theory | < 10⁻¹² | exact | `crates/fem/src/transfer.rs` tests |
 | Initial stress held by the supports; linear residual stress and linear initial temperature released in a free beam (w″ = 2 s / (E H), w″ = α g) | theory (Timoshenko & Goodier §150) | < 10⁻⁸ | 10⁻⁸ | `crates/solver/tests/initial.rs`, `initial-temperature-beam`, `initial-stress-beam` |
 | Linear temperature and uniform stress mapped from hex20 onto tet10 of other divisions, then held | theory | 10⁻⁹ K, 10⁻⁷ rel.; solved stress 10⁻⁶ rel. | as stated | `cmd::initial::tests` |
+| Steps solved together against each step alone, 1, 2 and 7 threads: other loads, temperatures, prescribed values and supports; couplings, ties, a cyclic sector, shells and beams | determinism | bit for bit | exact | `crates/solver/tests/static_solver.rs`, `solve_run_gives_the_results_of_the_steps_solved_alone` |
 | Errors and caps | singular model names a node; `max_dofs`, `max_factor_entries` refuse with the byte estimate | — | — | `errors_name_the_problem` |
 
 ## Limitations
@@ -360,8 +376,8 @@ probe at the foot's end lies within 0.13 % of the fine tet10 solution.
 
 | File | Contents |
 |---|---|
-| `crates/engine/src/cmd/solve.rs` | `STATIC` spec, `run_static`, `limits`, `FACTOR_ENTRY_CEILING`, `solve.probe` |
-| `crates/solver/src/analysis.rs` | `solve_static`, `static_on`, `assemble`, `pattern`, `reduction`, `factor_error`, `StaticResult` |
+| `crates/engine/src/cmd/solve.rs` | `STATIC` spec, `run_static`, `solve_order` (`solve.run`), `limits`, `FACTOR_ENTRY_CEILING`, `solve.probe` |
+| `crates/solver/src/analysis.rs` | `solve_static`, `StaticSolver`, `static_on`, `assemble`, `pattern`, `reduction`, `factor_error`, `StaticResult` |
 | `crates/solver/src/system.rs` | `Mesh::new`, `loads`, `prescribed`, `temperature_loads`, `add_thermal_loads`, `inelastic_warnings`, `BALANCE_TOLERANCE` |
 | `crates/solver/src/constraints.rs` | `Reduction`, `coupling_rows`, `symmetry_rows` |
 | `crates/solver/src/cyclic.rs` | a sector's cut ties, axis nodes, refusals, stresses and reactions at the cuts |

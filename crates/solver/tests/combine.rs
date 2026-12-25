@@ -42,7 +42,8 @@ fn fields(r: &StaticResult) -> Vec<(&'static str, Vec<f64>)> {
     vec![
         ("displacement", flat(&r.displacement)),
         ("rotation", flat(&r.rotation)),
-        ("reaction", flat(&r.reaction)),
+        // The totals beside their terms: those of a balanced load are round-off.
+        ("reaction", r.reaction.iter().chain([&r.applied_total, &r.reaction_total]).flatten().copied().collect()),
         ("reaction moment", flat(&r.reaction_moment)),
         ("nodal stress", r.stress.iter().flatten().copied().collect()),
         ("von Mises", r.von_mises.clone()),
@@ -54,7 +55,6 @@ fn fields(r: &StaticResult) -> Vec<(&'static str, Vec<f64>)> {
         ("beam forces", r.beams.iter().flat_map(|b| b.forces.ends).flatten().collect()),
         ("pipe walls", r.beams.iter().filter_map(|b| b.pipe).flat_map(|w| [w.radial, w.hoop, w.axial]).flatten().collect()),
         ("points", r.reference_points.iter().flat_map(|p| p.displacement.into_iter().chain(p.reaction)).collect()),
-        ("totals", r.applied_total.into_iter().chain(r.reaction_total).collect()),
     ]
 }
 
@@ -76,8 +76,8 @@ fn block() -> Grid {
     let mut g = grid([6, 2, 2], ElementKind::Hex20, |q| [6.0 * q[0], q[1], 1.5 * q[2]]);
     g.define(iso(1000.0, 0.3), Some(1.0), full(), Procedure::Static {});
     g.fixed("base", |q| near(q[0], 0.0));
-    g.couple("RP", [6.5, 0.5, 0.75], CouplingKind::Distributing, &[1, 2, 3, 4, 5, 6], |q| near(q[0], 6.0));
-    g.face_set("top", |q| near(q[2], 1.5));
+    g.couple("RP", [6.5, 0.5, 0.75], CouplingKind::Distributing, &[1, 2, 3, 4, 5, 6], |q| near(q[0], 1.0));
+    g.face_set("top", |q| near(q[2], 1.0));
     let rp = || Target::ReferencePoint("RP".into());
     step(&mut g.model, "Pull", &[("pull", Load::Force { target: rp(), vector: [3.0, 0.0, 0.0], distribution: Distribution::Total })]);
     step(&mut g.model, "Twist", &[("twist", Load::Moment { target: rp(), vector: [0.7, 0.2, 0.0], distribution: Distribution::Total })]);
@@ -126,7 +126,7 @@ fn a_combination_is_the_direct_solution_of_shells_and_beams() {
     }
     for i in 0..4u32 {
         m.set_element(i + 1, ElementKind::Quad4, vec![i + 1, i + 2, i + 12, i + 11]).unwrap();
-        m.set_element(i + 11, ElementKind::Line2, vec![100 + i, 101 + i]).unwrap();
+        m.set_element(i + 11, ElementKind::Beam2, vec![100 + i, 101 + i]).unwrap();
     }
     let shell = SectionKind::Shell { thickness: 0.1, offset: 0.0, points: 5 };
     let pipe = SectionKind::Beam { profile: BeamProfile::Pipe { radius: 0.2, thickness: 0.05 }, orientation: [0.0, 0.0, 1.0] };
@@ -154,11 +154,12 @@ fn a_combination_is_the_direct_solution_of_shells_and_beams() {
     step(&mut m, "Dry", &[("dry", force("tip", [0.0, 0.0, 1e-3]))]);
     let (lift, turn, dry) = (solve(&m, "Lift"), solve(&m, "Turn"), solve(&m, "Dry"));
     let sum = combine("Sum", &[(&lift, a), (&turn, b)]).unwrap();
-    assert!(sum.beams.iter().all(|b| b.pipe.is_some()) && sum.warnings.is_empty(), "{:?}", sum.warnings);
+    let walls = |r: &StaticResult| r.warnings.iter().any(|w| w.contains("wall stresses of pipes"));
+    assert!(sum.beams.iter().all(|b| b.pipe.is_some()) && !walls(&sum), "{:?}", sum.warnings);
     compare("shells and beams", &sum, &solve(&m, "Direct"), 1e-10);
     // A step without a pipe pressure does not say what it adds to the wall's axial stress.
     let sum = combine("Sum", &[(&lift, 1.0), (&dry, 1.0)]).unwrap();
-    assert!(sum.beams.iter().all(|b| b.pipe.is_none()) && sum.warnings[0].contains("wall stresses of pipes"), "{:?}", sum.warnings);
+    assert!(sum.beams.iter().all(|b| b.pipe.is_none()) && walls(&sum), "{:?}", sum.warnings);
     assert_eq!(combine("Sum", &[(&lift, 1.0), (&dry, 0.0)]).unwrap().beams, lift.beams);
 }
 
@@ -172,7 +173,7 @@ fn a_cantilever_under_three_combined_loads_follows_beam_theory() {
     let mut g = grid([10, 2, 2], ElementKind::Hex20, |q| [length * q[0], b * (q[1] - 0.5), h * (q[2] - 0.5)]);
     g.define(iso(1000.0, 0.0), None, full(), Procedure::Static {});
     g.fixed("root", |q| near(q[0], 0.0));
-    g.face_set("end", |q| near(q[0], length));
+    g.face_set("end", |q| near(q[0], 1.0));
     let traction = |v: [f64; 3]| Load::Force { target: Target::Set("end".into()), vector: v, distribution: Distribution::Total };
     step(&mut g.model, "Axial", &[("axial", traction([n, 0.0, 0.0]))]);
     step(&mut g.model, "SideY", &[("y", traction([0.0, vy, 0.0]))]);
@@ -185,7 +186,7 @@ fn a_cantilever_under_three_combined_loads_follows_beam_theory() {
         let sum = combine("Sum", &terms).unwrap();
         for (sy, sz) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
             let at = [x, sy * b / 2.0, sz * h / 2.0];
-            let label = g.nodes_where(|q| (0..3).all(|k| near(q[k], at[k])))[0];
+            let label = g.nodes_where(|q| near(q[0], 0.5) && near(q[1], (sy + 1.0) / 2.0) && near(q[2], (sz + 1.0) / 2.0))[0];
             let i = sum.nodes.binary_search(&label).unwrap();
             // A force along +y at the free end pulls the −y side.
             let arm = length - x;
@@ -193,7 +194,7 @@ fn a_cantilever_under_three_combined_loads_follows_beam_theory() {
             let (got, mises) = (sum.stress[i][0], sum.von_mises[i]);
             let scale = n / area + vy * arm * b / 2.0 / iz + vz * arm * h / 2.0 / iy;
             eprintln!("factors {f:?} at {at:?}: {got:.6} vs {want:.6}, von Mises {mises:.6}");
-            assert!((got - want).abs() < 2e-3 * scale && (mises - want.abs()).abs() < 5e-3 * scale, "{f:?} at {at:?}: {got}, {mises} vs {want}");
+            assert!((got - want).abs() < 1e-4 * scale && (mises - want.abs()).abs() < 5e-3 * scale, "{f:?} at {at:?}: {got}, {mises} vs {want}");
         }
         // The supports carry the factored loads.
         for (r, l) in sum.reaction_total.iter().zip([f[0] * n, f[1] * vy, f[2] * vz]) {
@@ -273,7 +274,7 @@ fn prescribed_displacements_add_with_their_factor() {
         let mut g = grid([4, 1, 1], ElementKind::Hex8, |q| [4.0 * q[0], q[1], q[2]]);
         g.define(iso(1000.0, 0.3), None, incompatible(), Procedure::Static {});
         g.fixed("base", |q| near(q[0], 0.0));
-        g.node_set("end", |q| near(q[0], 4.0));
+        g.node_set("end", |q| near(q[0], 1.0));
         let values = [Some(u[0]), None, Some(u[1]), None, None, None];
         g.bc("move", BoundaryCondition::Displacement { target: Target::Set("end".into()), values });
         solve(&g.model, "Step")

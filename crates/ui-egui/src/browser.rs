@@ -2123,6 +2123,19 @@ pub(crate) mod tests {
         inspect_matches_frame(&mut app);
     }
 
+    /// A load combination of solved steps is listed with them under Results, and its row shows it.
+    #[test]
+    fn a_load_combination_is_listed_with_the_results() {
+        let mut app = ModelApp::new(crate::results::tests::solved_cantilever());
+        app.run("model.combination.create", json!({"name": "Twice", "terms": [{"step": "Load", "factor": 2}]})).unwrap();
+        inspect_matches_frame(&mut app);
+        assert!(row_texts().iter().any(|t| t == "Twice"), "{:?}", row_texts());
+        let (command, params) = show_result(&app.session, "Twice");
+        app.run(command, params).unwrap();
+        assert_eq!(app.session.results_view.as_ref().map(|v| v.step.as_str()), Some("Twice"));
+        assert!(app.plot().is_some_and(|p| p.view.step == "Twice" && !p.stale));
+    }
+
     /// The cantilever with its load in a step but no material, section or boundary condition
     /// lists Loads & BCs (it holds the load) and not Materials (empty), and `ui.inspect` says the same.
     #[test]

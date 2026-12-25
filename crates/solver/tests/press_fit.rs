@@ -470,7 +470,7 @@ fn many_increments_and_cutbacks_reach_the_fit_of_one() {
             let r = Built::new(&shape, contact, settings).solve();
             let h = r.nonlinear.as_ref().unwrap();
             assert_eq!(h.increments.iter().any(|i| i.cutback.is_some()), cut, "{delta} by {size}");
-            assert_eq!((r.contacts[0].interference, h.end_state.contact[0].interference), (Some(delta), 1.0));
+            assert_eq!((r.contacts[0].interference, h.end_state.contact[0].applied), (Some(delta), 1.0));
             for f in h.frames.iter().filter(|f| !f.contacts.is_empty()) {
                 assert!((f.contacts[0].interference.unwrap() - f.load_factor * delta).abs() < 1e-12 * delta);
             }
@@ -584,32 +584,45 @@ fn swapped(contact: Contact) -> Contact {
     Contact { surfaces: ContactSurfaces::Pair { main: secondary, secondary: main }, ..contact }
 }
 
-/// Parts that are free along the axis contract differently as they are pressed together and slide
-/// on each other near their ends. On every mesh, with either surface as the main one, the step
-/// presses them in without friction that exceeds μ p at a node or adds up to a force on the free
-/// shaft, and the normal force settles as the mesh is refined.
-#[test]
-fn free_ends_slide_while_a_fit_with_friction_is_pressed() {
+/// The normal force of a fit with friction whose parts are free along the axis and slide on each
+/// other near their ends, on a mesh of `cells`: pressed in without friction that exceeds μ p at a
+/// node or adds up to a force on the free shaft.
+fn pressed_with_free_ends(cells: ([usize; 2], [usize; 2]), swap: bool, nonlinear_geometry: bool) -> f64 {
     let mu = 0.15;
     let rough = Contact { friction: Friction::coulomb(mu), ..fit(Interference::Length(DELTA)) };
-    for large in [false, true] {
-        let settings = NonlinearStatic { nonlinear_geometry: large, ..NonlinearStatic::default() };
-        for contact in [rough.clone(), swapped(rough.clone())] {
-            let mut forces = Vec::new();
-            for (shaft, hub) in [([8, 4], [12, 6]), ([16, 8], [24, 12]), ([16, 16], [24, 20])] {
-                let r = free_shaft(shaft, hub, contact.clone(), settings.clone()).solve();
-                let c = &r.contacts[0];
-                assert_eq!(c.interference, Some(DELTA));
-                assert!(c.status.contains(&Status::Stick) && c.status.contains(&Status::Slip), "{:?}", c.status);
-                for (t, p) in c.shear.iter().zip(&c.pressure) {
-                    let t = t.iter().map(|t| t * t).sum::<f64>().sqrt();
-                    assert!(t <= mu * p * 1.001, "{t} above {mu} × {p}");
-                }
-                assert!(c.force[1].abs() < 1e-5 * mu * c.normal_force, "{:?}", c.force);
-                assert!(r.nonlinear.as_ref().unwrap().increments.len() <= 12);
-                forces.push(c.normal_force);
-            }
-            println!("finite {large}: normal force {:.4} {:.4} {:.4} N", forces[0], forces[1], forces[2]);
+    let contact = if swap { swapped(rough) } else { rough };
+    let r = free_shaft(cells.0, cells.1, contact, NonlinearStatic { nonlinear_geometry, ..NonlinearStatic::default() }).solve();
+    let c = &r.contacts[0];
+    assert_eq!(c.interference, Some(DELTA));
+    assert!(c.status.contains(&Status::Stick) && c.status.contains(&Status::Slip), "{:?}", c.status);
+    for (t, p) in c.shear.iter().zip(&c.pressure) {
+        let t = t.iter().map(|t| t * t).sum::<f64>().sqrt();
+        assert!(t <= mu * p * 1.001, "{t} above {mu} × {p}");
+    }
+    assert!(c.force[1].abs() < 1e-5 * mu * c.normal_force, "{:?}", c.force);
+    assert!(r.nonlinear.as_ref().unwrap().increments.len() <= 12);
+    c.normal_force
+}
+
+/// Parts that are free along the axis contract differently as they are pressed together: the step
+/// takes the friction of their ends with either surface as the main one, in small and finite
+/// sliding.
+#[test]
+fn free_ends_slide_while_a_fit_with_friction_is_pressed() {
+    for finite in [false, true] {
+        let [n, swapped] = [false, true].map(|swap| pressed_with_free_ends(([8, 4], [12, 6]), swap, finite));
+        assert!(off(n, swapped) < 1e-3, "{n} against {swapped}");
+    }
+}
+
+/// The same on finer meshes, where it settles.
+#[test]
+#[ignore = "heavy: cargo xtask test --heavy (monthly heavy run)"]
+fn free_ends_settle_as_the_mesh_is_refined() {
+    for finite in [false, true] {
+        for swap in [false, true] {
+            let forces = [([8, 4], [12, 6]), ([16, 8], [24, 12]), ([16, 16], [24, 20])].map(|cells| pressed_with_free_ends(cells, swap, finite));
+            println!("finite {finite}, swapped {swap}: normal force {:.4} {:.4} {:.4} N", forces[0], forces[1], forces[2]);
             assert!(off(forces[1], forces[2]) < 1e-3 && off(forces[1], forces[2]) < 0.5 * off(forces[0], forces[2]), "{forces:?}");
         }
     }
@@ -672,7 +685,7 @@ fn finite_sliding_presses_to_the_same_fit() {
             (Shape { shaft: [4, 2], hub: [6, 3], drawn, ..Shape::default() }, 0.0),
             (Shape { shaft: [3, 1], hub: [3, 2], around: Some([5, 5]), drawn, length: 0.005, ..Shape::default() }, 0.0),
             (Shape { shaft: [3, 2], hub: [4, 3], around: Some([4, 5]), drawn, ..Shape::default() }, facets(4)),
-            (Shape { shaft: [3, 2], hub: [4, 3], around: Some([8, 11]), drawn, ..Shape::default() }, facets(8)),
+            (Shape { shaft: [3, 1], hub: [4, 2], around: Some([8, 11]), drawn, length: 0.005, ..Shape::default() }, facets(8)),
         ] {
             // The overlap of a mesh whose facets do not match is not the interference.
             if interference == Interference::Mesh && tolerance > 0.0 {
@@ -700,7 +713,7 @@ fn a_quarter_with_friction_presses_to_the_same_fit() {
         let solve = |mu: f64| {
             let settings = NonlinearStatic { nonlinear_geometry: finite, initial_increment: 0.5, ..NonlinearStatic::default() };
             let contact = Contact { friction: Friction::coulomb(mu), ..fit(Interference::Length(DELTA)) };
-            Built::new(&Shape { shaft: [3, 2], hub: [4, 3], around: Some([8, 11]), ..Shape::default() }, contact, settings).solve()
+            Built::new(&Shape { shaft: [3, 1], hub: [4, 2], around: Some([8, 11]), length: 0.005, ..Shape::default() }, contact, settings).solve()
         };
         let (without, with) = (solve(0.0), solve(0.15));
         let (p, q) = (pressure(&without.contacts[0]), pressure(&with.contacts[0]));

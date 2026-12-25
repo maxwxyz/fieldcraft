@@ -36,8 +36,8 @@
 //! the load factor ([`applied`]). It is a function of the load factor alone, and a node keeps no
 //! memory of it, so an increment that is cut back and solved again in smaller ones meets the same
 //! separation at the same load factor; the value carried to the next step is that of the last
-//! converged increment ([`super::Committed`]). Nothing here depends on where f comes from: an
-//! interference given by a load of its own would only replace [`applied`].
+//! converged increment ([`super::Committed::applied`]). Nothing here depends on where f comes from:
+//! an interference given by a load of its own would replace [`applied`] and that value.
 //!
 //! **Flush ends.** Under finite sliding the overlap of the surfaces is cut at the ends of the main
 //! surface. Where the parts end flush, in a plane of symmetry or at the end of a hub, the ends of
@@ -67,9 +67,11 @@
 //! continues ([`Interface::interference_error`]). And the Newton correction is cut to where its work vanishes
 //! (`bracketed_step` in the nonlinear solver), as a node that slides has no stiffness of its own to
 //! keep it from being thrown to the other side of its cone. Where every node slides nothing is left
-//! to hold the parts along the joint and the tangent is singular; they keep [`GRIP`] of their
-//! stiffness for that iteration, until a node comes to rest or the step gives up because the
-//! friction is used up. Every other contact with friction is solved as before.
+//! to hold the parts along the joint and the tangent would be singular: sliding nodes keep [`GRIP`]
+//! of their stiffness, so that the parts move on until a node that slid the other way comes to rest
+//! and holds, or the step gives up because the friction is used up. The bounds and the stiffness are
+//! those of the fit alone; the cut of the correction is one of the whole model, so it also acts on
+//! other contacts in a model that has such a fit. A model without one is solved as ever.
 //!
 //! **Accuracy.** What the augmentation leaves of the gap is missing from the interference and,
 //! in the same proportion, from the pressure of the fit. [`super::GAP_TOLERANCE`] of an element's
@@ -95,10 +97,11 @@ use crate::{Error, Result};
 /// named and not taken for surfaces that do not meet.
 const PROBE_REACH: f64 = 4.0;
 
-/// The share of the secant stiffness of the return map, ε_A μ p_A / |t*|, that sliding nodes keep
-/// along their slip where the parts slide on each other as a whole ([`super::Committed::grips`]).
-/// Next to nothing, so that the parts move freely, and far above the round-off of a factorization;
-/// the length of the step does not come from it but from the work of the residual along it.
+/// The share of the secant stiffness of the return map, ε_A μ p_A / |t*|, that the sliding nodes of
+/// a fit keep along their slip in the tangent. Where all of them slide nothing else holds the parts
+/// along the joint. Next to nothing, so that it does not slow Newton's method (whose residual is
+/// exact), and far above the round-off of a factorization; the length of a step does not come from
+/// it but from the work of the residual along it.
 pub(super) const GRIP: f64 = 1e-3;
 
 /// The share of the interference applied at load factor `lambda` of a step that started with the
@@ -108,23 +111,23 @@ pub fn applied(start: f64, lambda: f64) -> f64 {
 }
 
 /// How much farther than a plain contact a fit's search looks, for the separations it presses the
-/// surfaces to: `deeper` behind a main face, `farther` in front of it.
+/// surfaces to: `deeper` behind a main face, and `around` it on either side.
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Allowance {
     pub(super) deeper: f64,
-    pub(super) farther: f64,
+    pub(super) around: f64,
 }
 
 /// The separation of a fit's surfaces, per secondary node (in [`Interface::nodes`] order).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub(super) struct Fit {
     /// The separation with no interference applied, and the whole of the node's interference.
     start: Vec<f64>,
     growth: Vec<f64>,
+    /// Whether any node is separated at any share of the interference.
+    pub(super) separates: bool,
     /// The interference: the length given, or the deepest overlap of the mesh.
     pub(super) size: f64,
-    /// Per main face its corners from its nodes' positions, where the fit ends flush with it.
-    carried: Vec<Option<Carried>>,
 }
 
 /// The corners x'_i = Σ_j W_ij x_j of a linear face carried on past its ends.
@@ -152,6 +155,9 @@ pub(super) fn on_nodes(weights: Option<&Carried>, own: usize, row: Vec<f64>) -> 
         })
         .collect()
 }
+
+/// A side of a face by its index, with its corners as [`sides`] gives them.
+type Side = (usize, Vec<(usize, usize)>);
 
 /// The sides of a linear face of `n` corners (an edge of a 2D model: its ends): the corners on
 /// each, every one with its neighbour across the face.
@@ -208,17 +214,24 @@ impl Interface {
     /// contact).
     pub fn interference_error(&self, multipliers: &[f64], state: &State) -> f64 {
         let missing = self.fit.as_ref().filter(|f| f.size > 0.0).map_or(0.0, |f| state.missing / f.size);
-        let largest = state.pressure.iter().fold(0.0f64, |m, p| m.max(*p));
-        if !self.rubs_a_fit() || largest <= 0.0 {
+        if !self.rubs_a_fit() {
             return missing;
         }
+        let largest = state.pressure.iter().fold(0.0f64, |m, p| m.max(*p));
         let behind = state.pressure.iter().zip(multipliers).fold(0.0f64, |m, (p, l)| m.max((p - l).abs()));
-        missing.max(behind / largest)
+        if largest > 0.0 { missing.max(behind / largest) } else { missing }
     }
 
     /// Whether friction acts on an interference fit.
     pub fn rubs_a_fit(&self) -> bool {
         self.friction.is_some() && self.fit.as_ref().is_some_and(|f| f.size > 0.0)
+    }
+
+    /// Whether every node a fit with friction presses slides at `state`: nothing holds the parts
+    /// along the joint.
+    pub fn slides(&self, state: &State) -> bool {
+        let mut pressed = state.pressure.iter().zip(&state.slipping).filter(|(p, _)| **p > 0.0).map(|(_, slips)| *slips).peekable();
+        self.rubs_a_fit() && pressed.peek().is_some() && pressed.all(|slips| slips)
     }
 
     /// The pressure that bounds the friction of node `i` of a fit with the penalty `eps` while the
@@ -228,7 +241,7 @@ impl Interface {
     pub(super) fn friction_pressure(&self, i: usize, eps: f64, committed: &Committed, applied: f64) -> Option<f64> {
         let fit = self.fit.as_ref().filter(|_| self.rubs_a_fit())?;
         let multiplier = committed.multipliers.get(i).copied().unwrap_or(0.0);
-        let grown = eps * (applied - committed.interference) * fit.growth.get(i).copied().unwrap_or(0.0);
+        let grown = eps * (applied - committed.applied) * fit.growth.get(i).copied().unwrap_or(0.0);
         [multiplier, grown].into_iter().find(|p| *p > 0.0)
     }
 
@@ -272,7 +285,7 @@ impl Interface {
             }
             for d in [drawn, start + shares.0 * growth, start + shares.1 * growth] {
                 allowance.deeper = allowance.deeper.max(-d);
-                allowance.farther = allowance.farther.max(d);
+                allowance.around = allowance.around.max(d.abs());
             }
         }
         if !facing {
@@ -291,11 +304,12 @@ impl Interface {
         let zero = vec![0.0; mesh.dofs()];
         let touching = ROUND_OFF * super::extent(mesh);
         let mut pairs = self.pairs(mesh, &zero)?;
-        let reach = self.allowance.deeper.max(self.allowance.farther);
+        let reach = self.allowance.around;
         if self.fixed.is_none() && reach > touching {
-            let carried = self.flush_ends(mesh, &pairs, reach);
-            self.fit = Some(Fit { carried, ..Fit::default() });
-            pairs = self.pairs(mesh, &zero)?;
+            self.carried = self.flush_ends(mesh, &pairs, reach);
+            if !self.carried.is_empty() {
+                pairs = self.pairs(mesh, &zero)?;
+            }
         }
         let (gaps, support, _) = self.sums(&pairs, &[]);
         let nodes: Vec<Option<(f64, f64)>> = gaps
@@ -331,19 +345,20 @@ impl Interface {
                 most
             }
         };
-        let (start, growth) = nodes.into_iter().map(|n| n.unwrap_or(mean)).unzip();
-        self.fit = Some(Fit { start, growth, size, carried: self.fit.take().map(|f| f.carried).unwrap_or_default() });
+        let (start, growth): (Vec<f64>, Vec<f64>) = nodes.into_iter().map(|n| n.unwrap_or(mean)).unzip();
+        let separates = start.iter().chain(&growth).any(|d| *d != 0.0);
+        self.fit = Some(Fit { start, growth, separates, size });
         Ok(self)
     }
 
     /// How main face `index`'s corners are carried on past the end of the fit, if they are.
     pub(super) fn carried(&self, index: usize) -> Option<&Carried> {
-        self.fit.as_ref()?.carried.get(index)?.as_ref()
+        self.carried.get(index)?.as_ref()
     }
 
     /// Per main face its corners carried on by 2 `reach` over the sides where the main surface
     /// ends and the secondary one ends within `reach` of it, in the reference configuration
-    /// (`pairs`: each secondary face's overlaps there).
+    /// (`pairs`: each secondary face's overlaps there). Empty where no face is carried on.
     fn flush_ends(&self, mesh: &Mesh, pairs: &[Vec<Found>], reach: f64) -> Vec<Option<Carried>> {
         let place = |n: &usize| mesh.xyz.get(*n).copied().unwrap_or_default();
         let key = |nodes: &[usize], side: &[(usize, usize)]| -> Vec<usize> {
@@ -357,6 +372,15 @@ impl Interface {
                 *shared.entry(key(&m.nodes, &side)).or_default() += 1;
             }
         }
+        // Per main face the sides that are ends of its surface.
+        let rims: Vec<Vec<Side>> = self
+            .main
+            .iter()
+            .map(|m| sides(m.nodes.len()).into_iter().enumerate().filter(|(_, side)| shared.get(&key(&m.nodes, side)) == Some(&1)).collect())
+            .collect();
+        if rims.iter().all(Vec::is_empty) {
+            return Vec::new();
+        }
         // The secondary nodes around each: a face whose neighbour goes on past an end does not
         // end there.
         let mut around: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
@@ -368,15 +392,18 @@ impl Interface {
         // Per main face and side, how far the secondary surface goes past it.
         let mut past: Vec<[f64; 4]> = vec![[f64::NEG_INFINITY; 4]; self.main.len()];
         for (f, found) in self.secondary.iter().zip(pairs) {
+            if found.iter().all(|pair| rims.get(pair.main).is_none_or(Vec::is_empty)) {
+                continue;
+            }
             let xs: Vec<Vec3> = f.nodes.iter().map(place).collect();
             let Some(along) = area_of(f.extent, &xs).and_then(unit) else { continue };
             let near: Vec<Vec3> = f.nodes.iter().filter_map(|n| around.get(n)).flatten().map(place).collect();
             for pair in found {
-                let (Some(m), Some(past)) = (self.main.get(pair.main), past.get_mut(pair.main)) else { continue };
+                let (Some(m), Some(rim), Some(past)) = (self.main.get(pair.main), rims.get(pair.main), past.get_mut(pair.main)) else { continue };
                 let xm: Vec<Vec3> = m.nodes.iter().map(place).collect();
                 let Some(normal) = area_of(m.extent, &xm).and_then(unit) else { continue };
-                for (side, past) in sides(xm.len()).iter().zip(past) {
-                    let Some((at, out)) = outward(&xm, side, normal) else { continue };
+                for (s, side) in rim {
+                    let (Some((at, out)), Some(past)) = (outward(&xm, side, normal), past.get_mut(*s)) else { continue };
                     for x in &near {
                         // Projected on the main face along the secondary one's normal.
                         let d = sub(*x, at);
@@ -386,11 +413,11 @@ impl Interface {
                 }
             }
         }
-        let carried = |m: &super::Face, past: &[f64; 4]| {
+        let carried = |(m, rim): (&super::Face, &Vec<Side>), past: &[f64; 4]| {
             let mut weights: Carried = std::array::from_fn(|i| std::array::from_fn(|j| f64::from(u8::from(i == j))));
             let mut any = false;
-            for (side, past) in sides(m.nodes.len()).iter().zip(past) {
-                if shared.get(&key(&m.nodes, side)) != Some(&1) || !(past.abs() <= reach) {
+            for (s, side) in rim {
+                if !past.get(*s).is_some_and(|past| past.abs() <= reach) {
                     continue;
                 }
                 for (corner, across) in side {
@@ -406,7 +433,8 @@ impl Interface {
             }
             any.then_some(weights)
         };
-        self.main.iter().zip(&past).map(|(m, past)| carried(m, past)).collect()
+        let all: Vec<Option<Carried>> = self.main.iter().zip(&rims).zip(&past).map(|(face, past)| carried(face, past)).collect();
+        if all.iter().any(Option::is_some) { all } else { Vec::new() }
     }
 }
 

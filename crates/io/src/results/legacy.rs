@@ -217,7 +217,7 @@ struct ContactState {
 
 impl From<ContactState> for Committed {
     fn from(ContactState { multipliers, traction, slipping }: ContactState) -> Committed {
-        Committed { multipliers, traction, slipping, ..Committed::default() }
+        Committed { multipliers, traction, slipping, applied: 0.0 }
     }
 }
 
@@ -837,6 +837,6 @@ mod tests {
         assert_eq!((c.closed_area, c.interference), (None, None));
         let old = ContactState { multipliers: vec![9.0, 0.0], traction: vec![[1.0, 2.0, 3.0]; 2], slipping: vec![true, false] };
         let c: Committed = codec::decode::<ContactState>(&codec::encode(&old).unwrap()).unwrap().into();
-        assert_eq!((c.multipliers, c.slipping, c.interference), (vec![9.0, 0.0], vec![true, false], 0.0));
+        assert_eq!((c.multipliers, c.slipping, c.applied), (vec![9.0, 0.0], vec![true, false], 0.0));
     }
 }

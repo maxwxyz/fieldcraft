@@ -851,8 +851,8 @@ impl Problem<'_> {
     }
 
     /// The share of contact `i`'s interference fit applied at load factor λ.
-    fn interference(&self, i: usize, lambda: f64) -> f64 {
-        contact::interference::applied(self.contact0.get(i).map_or(0.0, |c| c.interference), lambda)
+    fn applied(&self, i: usize, lambda: f64) -> f64 {
+        contact::interference::applied(self.contact0.get(i).map_or(0.0, |c| c.applied), lambda)
     }
 
     /// The forces at displacements `u` and load factor λ, and the tangent (symmetric part of the
@@ -879,8 +879,8 @@ impl Problem<'_> {
         for (i, c) in self.contacts.iter().enumerate() {
             let empty = contact::Committed::default();
             let from = contact.get(i).unwrap_or(&empty);
-            let interference = self.interference(i, lambda);
-            states.push(c.evaluate(self.mesh, u, reference, from, interference, band, tangent, &mut internal, &mut blocks)?);
+            let applied = self.applied(i, lambda);
+            states.push(c.evaluate(self.mesh, u, reference, from, applied, band, tangent, &mut internal, &mut blocks)?);
         }
         let linear_k_seeded = blocks.is_empty() && self.mesh_tangent.linear().is_some();
         let mut k = tangent.then(|| {
@@ -1350,7 +1350,6 @@ impl Run<'_> {
         let mut sets = (None, active_sets(&eval));
         let mut flips = 0usize;
         let rubs = self.rubs();
-        let mut slides = false;
         let max_iterations = usize::try_from(self.settings.max_iterations).unwrap_or(usize::MAX);
         for _ in 0..max_iterations {
             fieldcraft_model::progress::check().map_err(Error::from)?;
@@ -1366,21 +1365,7 @@ impl Run<'_> {
             }
             self.iterations += 1;
             let first = self.force_floor.is_none();
-            let (factor, prep) = match self.assemble_and_factor(&current, &mut eval, first) {
-                // Every node of a fit slides, but where some do not slide the way the load moves
-                // the parts, these come to rest once they have moved on, and hold.
-                Err(Failure::Cutback(_)) if rubs => {
-                    slides = true;
-                    self.contact.iter_mut().for_each(|c| c.grips = true);
-                    let held = self.state(&current, lambda, true);
-                    self.contact.iter_mut().for_each(|c| c.grips = false);
-                    self.assemble_and_factor(&current, &mut held?, first)?
-                }
-                factored => {
-                    slides = false;
-                    factored?
-                }
-            };
+            let (factor, prep) = self.assemble_and_factor(&current, &mut eval, first)?;
             let mut dq = r.clone();
             prep.solve(&factor, &mut dq)?;
             if dq.iter().any(|v| !v.is_finite()) {
@@ -1436,7 +1421,7 @@ impl Run<'_> {
                 return Err(Failure::Cutback(format!("the residual grows ({a:.2e}, {b:.2e}, {c:.2e} of the force scale)")));
             }
         }
-        if slides {
+        if self.problem.contacts.iter().zip(&eval.contact).any(|(c, s)| c.slides(s)) {
             return Err(Failure::Cutback("the parts of an interference fit slide on each other as a whole: its friction carries no more".into()));
         }
         Err(Failure::Cutback(format!("no convergence in {} iterations", self.settings.max_iterations)))
@@ -1505,6 +1490,17 @@ impl Run<'_> {
         self.problem.contacts.iter().any(Interface::rubs_a_fit)
     }
 
+    /// The work of the residual along `dq` at `s` of it from `state`; `None` where that inverts an
+    /// element.
+    fn work_at(&mut self, state: &NonlinearState, dq: &[f64], s: f64, lambda: f64) -> std::result::Result<Option<f64>, Failure> {
+        let trial = self.problem.advance_state(state, dq, s, lambda);
+        match self.state(&trial, lambda, false) {
+            Ok(e) => Ok(Some(dot(dq, &self.problem.free_residual_at(&e, lambda)))),
+            Err(Failure::Cutback(_)) => Ok(None),
+            Err(f) => Err(f),
+        }
+    }
+
     /// The step along `dq` from `state` for the friction of an interference fit, of which `full` is
     /// the state at the whole step: the whole step, unless the residual then works against it by
     /// more than [`BRACKET_ACCEPT`] of its first work `g0`. Then the root of the work between the two
@@ -1540,18 +1536,11 @@ impl Run<'_> {
             if !(s > low.0 && s < high.0) {
                 break;
             }
-            let trial = self.problem.advance_state(state, dq, s, lambda);
-            let g = match self.state(&trial, lambda, false) {
-                Ok(e) => {
-                    let g = dot(dq, &self.problem.free_residual_at(&e, lambda));
-                    if best.is_none_or(|(_, b): (f64, f64)| g.abs() < b) {
-                        best = Some((s, g.abs()));
-                    }
-                    g
-                }
-                Err(Failure::Cutback(_)) => -g0,
-                Err(f) => return Err(f),
-            };
+            let work = self.work_at(state, dq, s, lambda)?;
+            if let Some(g) = work.filter(|g| best.is_none_or(|(_, b): (f64, f64)| g.abs() < b)) {
+                best = Some((s, g.abs()));
+            }
+            let g = work.unwrap_or(-g0);
             if g.abs() <= accept {
                 break;
             }
@@ -1565,9 +1554,7 @@ impl Run<'_> {
             }
             last = g;
         }
-        let Some((s, _)) = best else {
-            return Err(Failure::Cutback("every step along the Newton correction inverts an element".into()));
-        };
+        let Some((s, _)) = best else { return Err(every_step_inverts()) };
         let chosen = self.problem.advance_state(state, dq, s, lambda);
         self.state(&chosen, lambda, true).map(|e| (s, e))
     }
@@ -1608,12 +1595,7 @@ impl Run<'_> {
                 break;
             }
             s = next;
-            let trial_state = self.problem.advance_state(state, dq, s, lambda);
-            g = match self.state(&trial_state, lambda, false) {
-                Ok(e) => Some(dot(dq, &self.problem.free_residual_at(&e, lambda))),
-                Err(Failure::Cutback(_)) => None,
-                Err(f) => return Err(f),
-            };
+            g = self.work_at(state, dq, s, lambda)?;
             if let Some(gs) = g {
                 if best.is_none_or(|(_, b)| gs.abs() < b) {
                     best = Some((s, gs.abs()));
@@ -1623,9 +1605,7 @@ impl Run<'_> {
                 }
             }
         }
-        let Some((s, _)) = best else {
-            return Err(Failure::Cutback("every step along the Newton correction inverts an element".into()));
-        };
+        let Some((s, _)) = best else { return Err(every_step_inverts()) };
         if s == 1.0 {
             self.problem.couplings.sync_reduction(&full_state.couplings, &mut self.problem.red);
             return full.map(|e| (1.0, e));
@@ -1633,6 +1613,11 @@ impl Run<'_> {
         let chosen_state = self.problem.advance_state(state, dq, s, lambda);
         self.state(&chosen_state, lambda, true).map(|e| (s, e))
     }
+}
+
+/// What a line search without a single valid trial gives up with.
+fn every_step_inverts() -> Failure {
+    Failure::Cutback("every step along the Newton correction inverts an element".into())
 }
 
 /// An element's unknowns split into its nodes' and its reference point's (w, θx, θy), which
@@ -2002,7 +1987,7 @@ fn check_end_state_history(es: &EndState, mesh: &Mesh, materials: &[MaterialMode
                 expected.slipping.len()
             )));
         }
-        if !cc.interference.is_finite() {
+        if !cc.applied.is_finite() {
             return Err(Error::Invalid(format!("predecessor step contact `{}`: the interference applied is not a finite number", c.name)));
         }
     }
@@ -2075,7 +2060,7 @@ fn solve_on(model: &Model, step: &str, limits: &Limits, notes: Vec<String>, prev
     };
     // The least and the largest share of a contact's interference over the step.
     let shares = |i: usize| {
-        let start = prev_state.and_then(|es| es.contact.get(i)).map_or(0.0, |c| c.interference);
+        let start = prev_state.and_then(|es| es.contact.get(i)).map_or(0.0, |c| c.applied);
         let factors = settings.load_path.iter().flatten().map(|p| p[1]).chain([0.0, 1.0]);
         factors.map(|f| contact::interference::applied(start, f)).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), s| (lo.min(s), hi.max(s)))
     };
@@ -3627,8 +3612,8 @@ mod tests {
         let mut states = Vec::with_capacity(problem.contacts.len());
         for (i, c) in problem.contacts.iter().enumerate() {
             let empty = contact::Committed::default();
-            let (from, interference) = (contact.get(i).unwrap_or(&empty), problem.interference(i, lambda));
-            states.push(c.evaluate(problem.mesh, u, reference, from, interference, band, tangent, &mut internal, &mut blocks).unwrap());
+            let (from, applied) = (contact.get(i).unwrap_or(&empty), problem.applied(i, lambda));
+            states.push(c.evaluate(problem.mesh, u, reference, from, applied, band, tangent, &mut internal, &mut blocks).unwrap());
         }
         let mut k = tangent.then(|| {
             if blocks.is_empty() {
@@ -3700,7 +3685,7 @@ mod tests {
                     &end.u,
                     &zero_ref,
                     end.contact.get(i).unwrap_or(&empty),
-                    cached.interference(i, lambda),
+                    cached.applied(i, lambda),
                     0.0,
                     true,
                     &mut contact_f,

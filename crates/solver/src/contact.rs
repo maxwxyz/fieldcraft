@@ -143,7 +143,7 @@ use crate::{Error, Result};
 
 pub mod interference;
 
-use interference::{Allowance, Fit};
+use interference::{Allowance, Carried, Fit};
 
 /// Facing faces: the dot product of their unit normals is below minus this.
 pub const FACING: f64 = 0.1;
@@ -215,8 +215,10 @@ pub struct Interface {
     all_faces: Normalization,
     /// Offset taken out of the weighted gap (initial overclosure).
     offset: Vec<f64>,
-    /// An interference fit's separation of the surfaces, and how much farther its search looks.
+    /// An interference fit's separation of the surfaces, its main faces that are carried on past
+    /// their flush ends, and how much farther its search looks.
     fit: Option<Fit>,
+    carried: Vec<Option<Carried>>,
     allowance: Allowance,
     /// Small sliding (steps without nonlinear geometry): the face pairs and their integrals,
     /// fixed in the reference configuration; `None`: finite sliding, searched and integrated
@@ -238,23 +240,14 @@ pub struct Committed {
     pub traction: Vec<Vec3>,
     pub slipping: Vec<bool>,
     /// The share of an interference fit applied (0 without one).
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub interference: f64,
-    /// Within an increment: sliding nodes keep [`interference::GRIP`] of their stiffness along the
-    /// slip in the tangent, which parts that slide on each other as a whole would make singular.
-    #[serde(skip)]
-    pub grips: bool,
-}
-
-fn is_zero(v: &f64) -> bool {
-    *v == 0.0
+    pub applied: f64,
 }
 
 impl Committed {
     /// Take a converged state's friction and interference (the multipliers are the
     /// augmentation's).
     pub fn commit(&mut self, state: &State) {
-        self.interference = state.interference;
+        self.applied = state.applied;
         self.traction.clone_from(&state.traction);
         self.slipping.clone_from(&state.slipping);
     }
@@ -288,7 +281,7 @@ impl ContactResult {
 pub struct State {
     normalization: Normalization,
     /// The share of an interference fit applied (0 without one).
-    pub interference: f64,
+    pub applied: f64,
     /// The largest mean gap left on a face an interference fit presses.
     missing: f64,
     /// ĝ_A, `None` where no main face lies over the node.
@@ -692,10 +685,8 @@ fn weighted_gaps<T: Real>(extent: Option<Extent>, xs: &[[T; 3]], xm: &[[T; 3]], 
     let sample = |p: &Sample<T>| {
         let w = p.weight * p.gap();
         for a in 0..4 {
-            g[a] = g[a] + w * p.secondary[a];
-            if let Some(d) = separated(separation, a) {
-                g[a] = g[a] - p.weight * p.secondary[a] * d;
-            }
+            let left = separated(separation, a).map_or(w, |d| w - p.weight * d);
+            g[a] = g[a] + left * p.secondary[a];
         }
     };
     match extent {
@@ -777,6 +768,8 @@ fn facet_terms<T: Real>(
         Pass::Psi(_) => (0, 0),
     };
     let mut out = FacetTerms { gaps: [zero; FACE_NODES], direct: vec![vec![0.0; width]; rows], psi: zero, t: vec![zero; t], any: false };
+    // Σ_a p_a Φ_a d_a needs the products p_a d_a.
+    let apart: Vec<f64> = if let Pass::Psi(pressure) = pass { pressure.iter().zip(separation).map(|(p, d)| p * d).collect() } else { Vec::new() };
     integrate_facet((ns, fs), vs, (nm, fm), vm, !separation.is_empty(), |p| {
         out.any = true;
         let gap = dot_t(sub(interpolate_fixed(xm, &p.main), interpolate_fixed(xs, &p.secondary)), p.normal);
@@ -786,10 +779,8 @@ fn facet_terms<T: Real>(
         match pass {
             Pass::Psi(pressure) => {
                 out.psi = out.psi + pressure_weight(pressure) * gap;
-                for (a, (phi, pa)) in p.multiplier.iter().zip(pressure).enumerate() {
-                    if let Some(d) = separated(separation, a) {
-                        out.psi = out.psi - p.weight * *phi * (pa * d);
-                    }
+                if !apart.is_empty() {
+                    out.psi = out.psi - pressure_weight(&apart);
                 }
             }
             Pass::Gaps | Pass::GapsAndT(_) => {
@@ -1035,6 +1026,7 @@ impl Interface {
             all_faces,
             offset,
             fit: None,
+            carried: Vec::new(),
             allowance: Allowance::default(),
             fixed: None,
             friction: (!contact.friction.is_frictionless()).then_some(contact.friction),
@@ -1161,9 +1153,7 @@ impl Interface {
     ) -> Result<Vec<T>> {
         let main_x: Vec<Vec<Vec3>> =
             self.main.iter().enumerate().map(|(i, f)| interference::carry(self.carried(i), Interface::corners(mesh, u, f))).collect();
-        // As far in front of a face as behind it.
-        let farther = self.allowance.farther.max(if self.allowance.deeper.is_finite() { self.allowance.deeper } else { 0.0 });
-        let boxes: Vec<Aabb> = self.main.iter().zip(&main_x).map(|(f, x)| bounds(x, reach * f.depth + farther)).collect();
+        let boxes: Vec<Aabb> = self.main.iter().zip(&main_x).map(|(f, x)| bounds(x, reach * f.depth + self.allowance.around)).collect();
         let grid = Grid::new(&boxes, 4 * boxes.len() + 64);
         let main_normals: Vec<Option<Vec3>> = self.main.iter().zip(&main_x).map(|(m, x)| area_of(m.extent, x).filter(|a| norm(*a) > 0.0)).collect();
         Ok(parallel::map_grained(self.secondary.len(), GRAIN, |i| {
@@ -1258,7 +1248,7 @@ impl Interface {
     }
 
     /// The contact's forces at displacements `u` (added to `internal`), its tangent blocks when
-    /// `tangent`, and its state, with the share `interference` of an interference fit applied
+    /// `tangent`, and its state, with the share `applied` of an interference fit
     /// ([`interference::applied`]), from the last converged increment's state `committed` and
     /// displacements `reference`; nodes open by less than `band` of their element's thickness
     /// keep their penalty in the tangent ([`ENGAGED_BAND`]; 0: only closed nodes).
@@ -1269,7 +1259,7 @@ impl Interface {
         u: &[f64],
         reference: &[f64],
         committed: &Committed,
-        interference: f64,
+        applied: f64,
         band: f64,
         tangent: bool,
         internal: &mut [f64],
@@ -1277,14 +1267,14 @@ impl Interface {
     ) -> Result<State> {
         let multipliers = committed.multipliers.as_slice();
         let pairs = self.pairs(mesh, u)?;
-        // Empty where the surfaces are pressed to nothing but touch: any contact's integrals.
-        let separation = self.fit.as_ref().map(|f| f.separation(interference)).filter(|d| d.iter().any(|d| *d != 0.0)).unwrap_or_default();
+        // Empty for a fit that never does more than let the surfaces touch: any contact's integrals.
+        let separation = self.fit.as_ref().filter(|f| f.separates).map(|f| f.separation(applied)).unwrap_or_default();
         let (weighted, support, corner_index) = self.sums(&pairs, &separation);
         let normal = normals(&pairs, &corner_index, &support);
         let n = self.nodes.len();
         let mut state = State {
             normalization: self.normalization(&pairs, &corner_index),
-            interference: if self.fit.is_some() { interference } else { 0.0 },
+            applied: if self.fit.is_some() { applied } else { 0.0 },
             missing: 0.0,
             gap: vec![None; n],
             pressure: vec![0.0; n],
@@ -1467,15 +1457,15 @@ impl Interface {
             let m = self.main.get(main)?;
             let (xs, xm) = (Interface::corners(mesh, u, f), Interface::corners(mesh, u, m));
             let (rs, rm) = (Interface::corners(mesh, reference, f), Interface::corners(mesh, reference, m));
+            let delta: Vec<f64> = xs.iter().zip(&rs).chain(xm.iter().zip(&rm)).flat_map(|(x, r)| [0, 1, 2].map(|c| x[c] - r[c])).collect();
             let operator: Vec<[Vec<f64>; 3]> = match self.fixed.as_ref().and_then(|f| f.get(s)).and_then(|l| l.get(k)) {
                 Some(fixed) => (0..corners.len()).map(|a| fixed.slip_jacobian(a, xs.len(), xm.len())).collect(),
                 None => {
                     let carried = self.carried(main);
-                    let b = slip_operator(f.extent, &xs, &interference::carry(carried, xm.clone()))?;
+                    let b = slip_operator(f.extent, &xs, &interference::carry(carried, xm))?;
                     b.into_iter().take(corners.len()).map(|b| b.map(|row| interference::on_nodes(carried, xs.len(), row))).collect()
                 }
             };
-            let delta: Vec<f64> = xs.iter().zip(&rs).chain(xm.iter().zip(&rm)).flat_map(|(x, r)| [0, 1, 2].map(|c| x[c] - r[c])).collect();
             let slips: Vec<(Vec3, [Vec<f64>; 3])> =
                 operator.into_iter().map(|b| ([0, 1, 2].map(|k| b[k].iter().zip(&delta).map(|(x, y)| x * y).sum()), b)).collect();
             let nodes: Vec<usize> = f.nodes.iter().chain(&m.nodes).copied().collect();
@@ -1516,14 +1506,14 @@ impl Interface {
             let slip = total.get(i).copied().unwrap_or_default().map(|w| w / area);
             let trial: Vec3 = std::array::from_fn(|k| old[k] - along * normal[k] - eps * slip[k]);
             let mu = if committed.slipping.get(i).copied().unwrap_or(false) { law.kinetic_coefficient() } else { law.static_coefficient };
-            let presses = self.friction_pressure(i, eps, committed, state.interference).unwrap_or(p);
+            let presses = self.friction_pressure(i, eps, committed, state.applied).unwrap_or(p);
             let (limit, size) = (mu * presses, norm(trial));
             let (traction, slipping, m) = if size <= limit {
                 (trial, false, std::array::from_fn(|k| std::array::from_fn(|l| if k == l { eps / area } else { 0.0 })))
             } else {
                 let dir = trial.map(|c| c / size);
                 let c = eps * limit / (size * area);
-                let along = if committed.grips { 1.0 - interference::GRIP } else { 1.0 };
+                let along = if self.rubs_a_fit() { 1.0 - interference::GRIP } else { 1.0 };
                 (
                     dir.map(|d| limit * d),
                     true,
@@ -1631,7 +1621,7 @@ impl Interface {
             force,
             normal_force: normal.iter().sum(),
             closed_area: Some(state.support.iter().zip(&state.pressure).filter(|(_, p)| **p > 0.0).fold(0.0, |sum, (a, _)| sum + a)),
-            interference: self.fit.as_ref().map(|f| state.interference * f.size),
+            interference: self.fit.as_ref().map(|f| state.applied * f.size),
             penetration,
             augmentations,
         }

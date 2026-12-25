@@ -396,6 +396,28 @@ fn a_quarter_in_3d_has_lames_pressure_and_stresses() {
     }
 }
 
+/// Facets that do not match overlap by a different amount at every place, and the overlap of the
+/// mesh presses with that: with the mean distance b Δθ²/12 of a facet from the cylinder of radius b
+/// its corners are on, the parts press on each other with the share 1 − b (Δθ_s² − Δθ_h²) / 12 δ of
+/// the force of the full interference, which the refined meshes reach. A length on the same mesh
+/// gives the full force on every mesh.
+#[test]
+fn facets_that_do_not_match_press_with_their_mean_overlap() {
+    for (around, swap) in [([20, 28], false), ([20, 28], true), ([40, 56], false), ([40, 56], true)] {
+        let force = |interference| {
+            let shape = Shape { shaft: [8, 1], hub: [12, 1], around: Some(around), drawn: DELTA, length: 0.001, ..Shape::default() };
+            let contact = if swap { swapped(fit(interference)) } else { fit(interference) };
+            Built::new(&shape, contact, linear()).solve().contacts[0].normal_force
+        };
+        let angle = |n: usize| FRAC_PI_2 / n as f64;
+        let share = 1.0 - B * (angle(around[0]).powi(2) - angle(around[1]).powi(2)) / (12.0 * DELTA);
+        let reached = force(Interference::Mesh) / force(Interference::Length(DELTA));
+        println!("facets {around:?}, swapped {swap}: {reached:.4} of the full force, {share:.4} by the mean overlap");
+        // On the coarse mesh the facets touch only in part, which stiffens the joint a little.
+        assert!(off(reached, share) < if around[0] == 20 { 0.03 } else { 3e-3 }, "{reached} against {share}");
+    }
+}
+
 /// No interference on surfaces that touch is the contact as it always was, bit for bit, in small
 /// and finite sliding, with a load on it and (axisymmetric) friction, for a length of nothing and
 /// for a mesh that does not overlap (which is reported).

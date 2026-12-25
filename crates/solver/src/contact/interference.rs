@@ -66,8 +66,10 @@
 //! out, and the bound is right once the multipliers have converged, to which the augmentation
 //! continues ([`Interface::interference_error`]). And the Newton correction is cut to where its work vanishes
 //! (`bracketed_step` in the nonlinear solver), as a node that slides has no stiffness of its own to
-//! keep it from being thrown to the other side of its cone. Every other contact with friction is
-//! solved as before.
+//! keep it from being thrown to the other side of its cone. Where every node slides nothing is left
+//! to hold the parts along the joint and the tangent is singular; they keep [`GRIP`] of their
+//! stiffness for that iteration, until a node comes to rest or the step gives up because the
+//! friction is used up. Every other contact with friction is solved as before.
 //!
 //! **Accuracy.** What the augmentation leaves of the gap is missing from the interference and,
 //! in the same proportion, from the pressure of the fit. [`super::GAP_TOLERANCE`] of an element's

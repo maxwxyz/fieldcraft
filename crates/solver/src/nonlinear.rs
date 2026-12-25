@@ -1473,12 +1473,17 @@ impl Run<'_> {
                 return Ok(c);
             }
             if *count >= contact::MAX_AUGMENTATIONS {
-                warnings.push(format!(
-                    "contact: at load factor {lambda:.6} a gap is still {error:.1e} of its element's thickness after {} augmentations (the penalty's regularisation)",
-                    contact::MAX_AUGMENTATIONS
-                ));
+                let after = contact::MAX_AUGMENTATIONS;
+                if error > contact::GAP_TOLERANCE {
+                    warnings.push(format!(
+                        "contact: at load factor {lambda:.6} a gap is still {error:.1e} of its element's thickness after {after} augmentations (the penalty's regularisation)"
+                    ));
+                }
                 if !pressed {
-                    warnings.push(format!("contact: at load factor {lambda:.6} {missing:.1e} of an interference is still not pressed in"));
+                    warnings.push(format!(
+                        "contact: at load factor {lambda:.6} an interference fit is still {missing:.1e} of its pressure from settled after {after} augmentations (the step's force tolerance: {:.1e})",
+                        self.settings.tolerances.force
+                    ));
                 }
                 return Ok(c);
             }

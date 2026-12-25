@@ -40,8 +40,7 @@
 
 use std::collections::BTreeMap;
 
-use serde::de::{self, Unexpected, Visitor};
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
 use crate::{Error, MAX_COORD, Model, Result, context, insert_new, remove_existing, replace_existing, require};
 
@@ -200,31 +199,20 @@ impl Serialize for Interference {
 
 impl<'de> Deserialize<'de> for Interference {
     fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Interference, D::Error> {
-        struct Written;
-        impl Visitor<'_> for Written {
-            type Value = Interference;
-
-            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                write!(f, "an interference: a length, or \"{MESH}\" for the overlap of the mesh")
-            }
-
-            fn visit_f64<E: de::Error>(self, v: f64) -> std::result::Result<Interference, E> {
-                Ok(Interference::Length(v))
-            }
-
-            fn visit_i64<E: de::Error>(self, v: i64) -> std::result::Result<Interference, E> {
-                Ok(Interference::Length(v as f64))
-            }
-
-            fn visit_u64<E: de::Error>(self, v: u64) -> std::result::Result<Interference, E> {
-                Ok(Interference::Length(v as f64))
-            }
-
-            fn visit_str<E: de::Error>(self, v: &str) -> std::result::Result<Interference, E> {
-                if v == MESH { Ok(Interference::Mesh) } else { Err(E::invalid_value(Unexpected::Str(v), &self)) }
-            }
+        #[derive(Deserialize)]
+        #[serde(untagged, expecting = "an interference is a length, or \"mesh\" for the overlap of the mesh")]
+        enum Repr {
+            Length(f64),
+            Word(String),
         }
-        d.deserialize_any(Written)
+        match Repr::deserialize(d)? {
+            Repr::Length(l) => Ok(Interference::Length(l)),
+            Repr::Word(w) if w == MESH => Ok(Interference::Mesh),
+            Repr::Word(w) => Err(de::Error::custom(format!(
+                "an interference is a length, or \"{MESH}\" for the overlap of the mesh, got \"{}\"",
+                w.chars().take(32).collect::<String>()
+            ))),
+        }
     }
 }
 

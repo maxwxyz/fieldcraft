@@ -134,15 +134,15 @@ fn pick(model: &fieldcraft_model::Model, result: &StepResult, field: Field, p: &
 
 /// The current (not stale) result of `step`.
 pub(super) fn current_result(s: &Session, step: &str) -> Result<Arc<StepResult>> {
-    s.result(step).cloned().ok_or_else(|| {
-        EngineError::invalid("step", format!("the result of step `{step}` is stale (the model changed since it was solved); solve it again"))
-    })
+    s.result(step).cloned().ok_or_else(|| EngineError::invalid("step", s.stale_message(step)))
 }
 
 /// The path index of `step`'s current `result` (cached while the result and its definition last).
 pub(super) fn path_index(s: &mut Session, step: &str, result: &Arc<StepResult>) -> Result<Arc<crate::path::Index>> {
+    // A combination is on the nodes of each of its steps.
+    let solved = s.model.combination(step).and_then(|c| c.steps().next()).unwrap_or(step);
     let definition =
-        s.result_inputs.get(step).copied().ok_or_else(|| EngineError::invalid("step", "result has no definition identity; solve the step again"))?;
+        s.result_inputs.get(solved).copied().ok_or_else(|| EngineError::invalid("step", "result has no definition identity; solve the step again"))?;
     s.path_index.index(&s.model, result, definition)
 }
 

@@ -1675,7 +1675,8 @@ fn rows(app: &mut ModelApp, ui: &mut egui::Ui, tree: &mut Tree) {
     }
     // Results.
     if holds(app, "results") {
-        let steps: Vec<(String, bool)> = app.session.result_steps().map(|(n, c)| (n.to_string(), c)).collect();
+        // The solved steps, then the load combinations of them.
+        let steps: Vec<(String, bool)> = app.session.result_names().map(|(n, c)| (n.to_string(), c)).collect();
         let imported = app.session.external_results().map(|s| s.frames.len());
         let count = steps.len() + usize::from(imported.is_some());
         let external_shown = fieldcraft_engine::external_view::visible(&app.session).is_some();

@@ -1107,6 +1107,12 @@ impl Model {
         for n in self.loads.keys().filter(|n| !active_loads.contains(n)) {
             d.warning(format!("load `{n}`"), "is not active in any step");
         }
+        // The steps of a combination may have been edited since it was defined.
+        for (name, combination) in &self.combinations {
+            if let Err(e) = self.superposable(combination) {
+                d.warning(format!("combination `{name}`"), format!("its steps cannot be added: {e}"));
+            }
+        }
 
         resolved.nodal_loads = nodal_loads;
         let mut out = d.0;

@@ -868,6 +868,14 @@ pub static CATALOGUE: &[Capability] = &[
     ),
     ready("model.step.activate", "Activate", Steps, "Steps", "Choose which loads and boundary conditions act in a step"),
     ready("model.activity", "Step Table", Steps, "Steps", "The step by load and boundary condition table").short("Table"),
+    ready_more(
+        "model.combination.create",
+        "Load Combination",
+        Steps,
+        "Steps",
+        "Add linear static steps with factors, without solving again; the results take its name like a step's",
+        &["model.combination.delete"],
+    ).short("Combination"),
     variant(
         "model.step.nonlinear",
         "Nonlinear",

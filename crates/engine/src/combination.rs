@@ -140,10 +140,7 @@ impl Session {
     /// combination whose steps all have one it can add, each with whether it is current.
     pub fn result_names(&self) -> impl Iterator<Item = (&str, bool)> {
         self.result_steps().filter(|(name, _)| self.model.combination(name).is_none()).chain(
-            self.model
-                .combinations()
-                .iter()
-                .filter_map(|(name, c)| self.combination_parts(c).ok().map(|(_, current)| (name.as_str(), current))),
+            self.model.combinations().iter().filter_map(|(name, c)| self.combination_parts(c).ok().map(|(_, current)| (name.as_str(), current))),
         )
     }
 

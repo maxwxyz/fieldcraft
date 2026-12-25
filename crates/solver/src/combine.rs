@@ -81,9 +81,7 @@ fn combined_wall(terms: &[(Option<PipeStress>, f64)]) -> Option<PipeStress> {
         wall.map(|w| PipeStress { radial: w.radial.map(|v| factor * v), hoop: w.hoop.map(|v| factor * v), axial: w.axial.map(|v| factor * v) })
     });
     let first = walls.next()??;
-    walls.try_fold(first, |s, w| {
-        w.map(|w| PipeStress { radial: add(s.radial, w.radial), hoop: add(s.hoop, w.hoop), axial: add(s.axial, w.axial) })
-    })
+    walls.try_fold(first, |s, w| w.map(|w| PipeStress { radial: add(s.radial, w.radial), hoop: add(s.hoop, w.hoop), axial: add(s.axial, w.axial) }))
 }
 
 /// Refuse a result with a part that is not proportional to its loads.

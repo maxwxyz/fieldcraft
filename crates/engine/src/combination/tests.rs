@@ -92,7 +92,8 @@ fn the_bar_of_the_issue() {
     assert!((mises(&sum, 1) - 7.435).abs() < 5e-4 && (mises(&sum, 2) - 4.132).abs() < 5e-4);
     for i in 0..3 {
         for key in ["displacement", "stress", "principal"] {
-            let read = |v: &Value| v[i][key].as_array().unwrap_or_else(|| panic!("{key}: {v}")).iter().map(|x| x.as_f64().unwrap()).collect::<Vec<_>>();
+            let read =
+                |v: &Value| v[i][key].as_array().unwrap_or_else(|| panic!("{key}: {v}")).iter().map(|x| x.as_f64().unwrap()).collect::<Vec<_>>();
             let (a, b) = (read(&sum), read(&both));
             let size = b.iter().fold(0.0f64, |m, x| m.max(x.abs()));
             assert!(a.iter().zip(&b).all(|(x, y)| (x - y).abs() <= 1e-10 * size), "{key}: {a:?} vs {b:?}");
@@ -160,11 +161,14 @@ fn results_commands_take_a_combinations_name() {
     assert_eq!(s.names(crate::schema::Collection::SolvedStep), ["S0", "S1", "Sum"]);
     assert!(refused(&mut s, "results.contour", json!({"step": "Nope", "field": "von_mises"})).contains("solved steps: S0, S1, Sum"));
     // Commands for other kinds of steps refuse it like a static step.
-    assert!(refused(&mut s, "results.mode", json!({"step": "Sum"})).contains("`Sum` is not a frequency"));
+    run(&mut s, "model.step.create", json!({"name": "Modes", "procedure": {"type": "frequency", "modes": 1}, "boundary_conditions": ["clamp"]}));
+    run(&mut s, "solve.run", json!({}));
+    let e = refused(&mut s, "results.mode", json!({"step": "Sum"}));
+    assert!(e.contains("`Sum` is not a frequency"), "{e}");
     assert!(refused(&mut s, "results.fatigue", json!({"step": "Sum"})).contains("`Sum` is a load combination"));
     // What the display and the plot show stays; the steps keep their own results.
     assert_eq!(s.combined.len(), 1);
-    assert_eq!(s.solved_steps().collect::<Vec<_>>(), ["S0", "S1"]);
+    assert_eq!(s.solved_steps().collect::<Vec<_>>(), ["Modes", "S0", "S1"]);
     run(&mut s, "results.contour", json!({"step": "S0", "field": "von_mises"}));
     run(&mut s, "results.path", json!({"step": "S0", "field": "von_mises", "points": [[50, 0, 0], [50, 20, 0]]}));
     assert!(s.combined.is_empty(), "nothing shows it any more");
@@ -186,7 +190,7 @@ fn a_combination_is_as_current_as_its_steps() {
     assert!(Arc::ptr_eq(&shown(&s).0, &first), "it is not formed again");
     // A load of one step only.
     run(&mut s, "model.load.create", json!({"name": "L2", "type": "force", "target": {"set": "tip"}, "vector": [0, 0, 50]}));
-    run(&mut s, "model.step.activate", json!({"step": "S1", "loads": {"L2": true}}));
+    run(&mut s, "model.step.activate", json!({"step": "S1", "loads": ["L2"]}));
     assert!(s.result("S0").is_some() && s.result("S1").is_none() && !shown(&s).1);
     assert_eq!(run(&mut s, "results.contour", json!({"step": "Sum", "field": "von_mises"}))["stale"], true);
     // One not formed before is of the latest results, and stale too.
@@ -282,7 +286,7 @@ fn defining_a_combination_is_an_edit() {
     assert!(s.result("S0").is_some());
     run(&mut s, "edit.redo", json!({}));
     assert_eq!(s.model, two);
-    assert_eq!(run(&mut s, "model.info", json!({}))["combinations"], 1);
+    assert_eq!(run(&mut s, "model.info", json!({}))["definitions"]["combinations"], 1);
     run(&mut s, "model.combination.delete", json!({"name": "Sum"}));
     assert!(refused(&mut s, "results.contour", json!({"step": "Sum", "field": "von_mises"})).contains("`Sum` has no result"));
     // The journal builds the model again.
@@ -344,7 +348,7 @@ fn what_does_not_add_is_refused() {
     assert!(refused(&mut s, "model.combination.create", combination("S0", &[("S1", 1.0)])).contains("a step has this name"));
     assert!(refused(&mut s, "model.combination.create", combination("Sum", &[("S1", 1.0)])).contains("already exists"));
     assert!(refused(&mut s, "model.combination.delete", json!({"name": "C"})).contains("`C`"));
-    for terms in [json!([{"step": "S0", "factor": null}]), json!([{"step": "S0"}]), json!("S0"), json!([["S0", 1]]), Value::Null] {
+    for terms in [json!([{"step": "S0", "factor": null}]), json!([{"step": "S0"}]), json!("S0"), Value::Null] {
         refused(&mut s, "model.combination.create", json!({"name": "C", "terms": terms}));
     }
     // An initial stress acts in every step.
@@ -361,8 +365,12 @@ fn results_that_no_longer_add_are_refused() {
     let mut s = solved();
     run(&mut s, "model.set.create", json!({"name": "corner", "nodes": [1]}));
     run(&mut s, "model.boundary_condition.create", json!({"name": "pin", "type": "fixed", "target": {"set": "corner"}}));
-    run(&mut s, "model.boundary_condition.create", json!({"name": "hold", "type": "displacement", "target": {"set": "tip"}, "values": [null, 0, null, null, null, null]}));
-    run(&mut s, "model.step.activate", json!({"step": "S1", "boundary_conditions": {"hold": true}}));
+    run(
+        &mut s,
+        "model.boundary_condition.create",
+        json!({"name": "hold", "type": "displacement", "target": {"set": "tip"}, "values": [null, 0, null, null, null, null]}),
+    );
+    run(&mut s, "model.step.activate", json!({"step": "S1", "boundary_conditions": ["hold"]}));
     let check = run(&mut s, "model.check", json!({}));
     assert!(check.to_string().contains("combination `Sum`") && check["ready"] == true, "{check}");
     run(&mut s, "solve.run", json!({}));

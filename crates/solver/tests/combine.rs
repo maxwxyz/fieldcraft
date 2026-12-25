@@ -51,7 +51,10 @@ fn fields(r: &StaticResult) -> Vec<(&'static str, Vec<f64>)> {
         ("point strain", points().flat_map(|p| p.strain).collect()),
         ("point stress", points().flat_map(|p| p.stress).collect()),
         ("shell forces", r.shells.iter().flat_map(|s| &s.stress.forces).flatten().copied().collect()),
-        ("shell stress", r.shells.iter().flat_map(|s| s.stress.bottom.iter().chain(&s.stress.middle).chain(&s.stress.top)).flatten().copied().collect()),
+        (
+            "shell stress",
+            r.shells.iter().flat_map(|s| s.stress.bottom.iter().chain(&s.stress.middle).chain(&s.stress.top)).flatten().copied().collect(),
+        ),
         ("beam forces", r.beams.iter().flat_map(|b| b.forces.ends).flatten().collect()),
         ("pipe walls", r.beams.iter().filter_map(|b| b.pipe).flat_map(|w| [w.radial, w.hoop, w.axial]).flatten().collect()),
         ("points", r.reference_points.iter().flat_map(|p| p.displacement.into_iter().chain(p.reaction)).collect()),
@@ -303,6 +306,9 @@ fn results_that_do_not_add_are_refused() {
     refused(&[(&pull, 1.0), (&change(&|r| r.elements[0].points[0].xyz[0] += 1e-9), 1.0)], "other elements");
     refused(&[(&pull, 1.0), (&change(&|r| drop(r.elements.pop())), 0.0)], "other elements");
     refused(&[(&pull, 1.0), (&change(&|r| r.reference_points[0].name = "Other".into()), 1.0)], "other reference points");
-    refused(&[(&pull, 1.0), (&change(&|r| r.temperature = Some(vec![300.0])), 1.0)], "step `Twist` is not proportional to its loads (it has a thermal strain)");
+    refused(
+        &[(&pull, 1.0), (&change(&|r| r.temperature = Some(vec![300.0])), 1.0)],
+        "step `Twist` is not proportional to its loads (it has a thermal strain)",
+    );
     refused(&[(&change(&|r| r.plastic_strain = vec![0.0]), 1.0)], "nonlinear");
 }

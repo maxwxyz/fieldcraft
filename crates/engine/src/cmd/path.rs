@@ -141,8 +141,11 @@ pub(super) fn current_result(s: &Session, step: &str) -> Result<Arc<StepResult>>
 pub(super) fn path_index(s: &mut Session, step: &str, result: &Arc<StepResult>) -> Result<Arc<crate::path::Index>> {
     // A combination is on the nodes of each of its steps.
     let solved = s.model.combination(step).and_then(|c| c.steps().next()).unwrap_or(step);
-    let definition =
-        s.result_inputs.get(solved).copied().ok_or_else(|| EngineError::invalid("step", "result has no definition identity; solve the step again"))?;
+    let definition = s
+        .result_inputs
+        .get(solved)
+        .copied()
+        .ok_or_else(|| EngineError::invalid("step", "result has no definition identity; solve the step again"))?;
     s.path_index.index(&s.model, result, definition)
 }
 

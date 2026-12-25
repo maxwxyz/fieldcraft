@@ -279,7 +279,12 @@ impl Model {
         }
         let nodes: BTreeSet<u32> = a.1.directions.keys().chain(b.1.directions.keys()).copied().collect();
         nodes.into_iter().find(|n| a.1.directions.get(n) != b.1.directions.get(n)).map(|n| {
-            format!("{} is held along other directions in `{}` than in `{}` (an inclined symmetry plane, a frictionless or a cylindrical support)", place(n), b.0, a.0)
+            format!(
+                "{} is held along other directions in `{}` than in `{}` (an inclined symmetry plane, a frictionless or a cylindrical support)",
+                place(n),
+                b.0,
+                a.0
+            )
         })
     }
 }
@@ -298,7 +303,8 @@ mod tests {
     /// `A` and `B`, each with the boundary conditions named after it.
     fn model(a: BoundaryCondition, b: BoundaryCondition) -> Model {
         let mut m = Model::default();
-        for (i, xyz) in [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]].iter().enumerate()
+        for (i, xyz) in
+            [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]].iter().enumerate()
         {
             m.set_node(i as u32 + 1, *xyz).unwrap();
         }
@@ -354,10 +360,9 @@ mod tests {
         m.add_combination("Both", combination(&[("A", 1.0), ("B", 1.0)])).unwrap();
         assert!(m.add_combination("Both", combination(&[("A", 1.0)])).is_err());
         let before = m.clone();
-        for e in [
-            m.add_step(Step::new("Both", Procedure::Static {}), None).unwrap_err(),
-            m.rename(crate::rename::Kind::Step, "A", "Both").unwrap_err(),
-        ] {
+        for e in
+            [m.add_step(Step::new("Both", Procedure::Static {}), None).unwrap_err(), m.rename(crate::rename::Kind::Step, "A", "Both").unwrap_err()]
+        {
             assert!(e.to_string().contains("combination") && e.to_string().contains("`Both`"), "{e}");
         }
         assert_eq!(m, before);

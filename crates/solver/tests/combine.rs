@@ -128,7 +128,7 @@ fn a_combination_is_the_direct_solution_of_shells_and_beams() {
         m.set_element(i + 1, ElementKind::Quad4, vec![i + 1, i + 2, i + 12, i + 11]).unwrap();
         m.set_element(i + 11, ElementKind::Line2, vec![100 + i, 101 + i]).unwrap();
     }
-    let shell = SectionKind::Shell { thickness: 0.1, offset: 0.0 };
+    let shell = SectionKind::Shell { thickness: 0.1, offset: 0.0, points: 5 };
     let pipe = SectionKind::Beam { profile: BeamProfile::Pipe { radius: 0.2, thickness: 0.05 }, orientation: [0.0, 0.0, 1.0] };
     for (name, elements, kind) in [("plate", vec![1, 2, 3, 4], shell), ("pipe", vec![11, 12, 13, 14], pipe)] {
         m.add_set(name, Set { elements, ..Set::default() }).unwrap();

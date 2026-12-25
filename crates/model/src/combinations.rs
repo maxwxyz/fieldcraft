@@ -463,7 +463,7 @@ mod tests {
             m.remove_element(1).unwrap();
             m.set_element(1, ElementKind::Quad4, vec![1, 2, 3, 4]).unwrap();
             m.add_set("all", Set { elements: vec![1], ..Set::default() }).unwrap();
-            m.add_material("Steel", crate::Material::default()).unwrap();
+            m.add_material("Steel", crate::Material { density: Some(7850.0), ..Default::default() }).unwrap();
             m.add_section("S", serde_json::from_value::<Section>(json!({"set": "all", "material": "Steel", "kind": kind})).unwrap()).unwrap();
             m
         };
@@ -492,6 +492,7 @@ mod tests {
         let e = m.superposable(&both).unwrap_err().to_string();
         assert!(e.contains("step `A` starts from an initial stress (initial field `Weld`)"), "{e}");
     }
+
     #[test]
     fn contacts_and_later_edits_are_named() {
         let mut m = model(fixed(), fixed());

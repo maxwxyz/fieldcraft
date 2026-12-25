@@ -82,7 +82,8 @@ Each refusal names the step and the reason and leaves the model as it was.
 | a model with contact, whose response is not proportional to the load | when it is defined, and when it is read after an edit |
 | a step without a result, solved on a grid (`solve.static.grid`), or solved on other nodes or elements than the first | when it is read |
 
-`model.check` warns about a combination whose steps can no longer be added.
+`model.check` warns about a combination whose steps can no longer be added, and `view.restore` gives
+the reason in its warnings when a saved view shows one.
 
 Supports are compared by the motion they hold, not by the values they give or by their type: a
 cylindrical support whose axis is X holds the same as a prescribed displacement in X. Directions
@@ -100,7 +101,7 @@ warnings. The [fatigue](fatigue.md) assessment is a step's, not a combination's.
 | Bar 200 × 20 × 20 mm, 1000 N along and 100 N across: combination against both loads in one step | the direct solution | equal to 10⁻¹⁰, von Mises 12.418 MPa at (50, 0, 0) mm; the larger of the two steps is 9.925 MPa |
 | Cantilever of solids, axial and two transverse end loads, factors of both signs: σₓ at mid-span | N/A + M_y z/I_y − M_z y/I_z (Timoshenko & Goodier 1970) | within 0.01 % of the largest stress |
 | Cantilever of one three-node beam, the same loads: tip deflection, root forces and moments | Timoshenko beam (Cook et al. 2002) | equal to 10⁻⁹ |
-| Cantilever of solids, end force and distributed load, factors of both signs (`combination-cantilever`): tip deflection, σₓ and von Mises stress at mid-span | Timoshenko beam (Timoshenko & Gere) | within 0.02 %, 0.1 % and 0.8 % |
+| Cantilever of solids in two steps, an end force with axial force and bending about both axes and a distributed load, factors of both signs (`combination-cantilever`): σₓ and von Mises stress at mid-span corners off both neutral axes, tip displacements | N/A + M_y z/I_y − M_z y/I_z and the Timoshenko beam (Timoshenko & Gere) | within 0.06 % for 1.5 and −0.8 times the steps, 0.6 % for −0.5 and 2 times |
 | Generalized plane strain, the bounding planes moved apart and turned in one step, a pressure in the other, every field | the direct solution | equal to 10⁻¹⁰ |
 | Solids with a distributing coupling, shells, beams and a pipe under pressure, every field | the direct solution | equal to 10⁻¹⁰ |
 | Reactions of a combination | the sum of the factored loads | equal to 10⁻¹⁰ |
@@ -110,7 +111,7 @@ warnings. The [fatigue](fatigue.md) assessment is a step's, not a combination's.
 
 - S. P. Timoshenko, J. N. Goodier, *Theory of Elasticity*, 3rd ed., McGraw-Hill, 1970 (the
   principle of superposition).
-- S. P. Timoshenko, J. M. Gere, *Mechanics of Materials* (deflections and stresses of a cantilever
-  with shear deformation).
+- S. P. Timoshenko, J. M. Gere, *Mechanics of Materials* (bending about both axes with an axial
+  force; deflection with shear deformation).
 - R. D. Cook, D. S. Malkus, M. E. Plesha, R. J. Witt, *Concepts and Applications of Finite Element
   Analysis*, 4th ed., Wiley, 2002.

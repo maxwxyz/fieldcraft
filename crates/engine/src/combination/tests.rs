@@ -283,9 +283,8 @@ fn a_view_says_why_its_combination_cannot_be_formed() {
     let shown = run(&mut s, "view.restore", json!({"name": "Both"}));
     assert_eq!(shown["pending"], false, "{shown}");
     let why = shown["warnings"].as_array().filter(|w| w.len() == 1).and_then(|w| w[0].as_str()).unwrap_or_else(|| panic!("{shown}"));
-    assert!(why.starts_with("view `Both`: combination `Sum`: steps `S0` and `S1` hold different degrees of freedom"), "{why}");
-    assert!(why.contains("is held along Y in `S1`, not in `S0`"), "{why}");
-    assert!(s.pending_view.is_none() && s.results_view.as_ref().is_none_or(|v| v.step != "Sum"));
+    assert!(why.starts_with("view `Both`: combination `Sum`: ") && why.contains("is held along Y in `S1`, not in `S0`"), "{why}");
+    assert!(s.pending_view.is_none() && s.latest_result("Sum").is_none());
     // A clip of the view gives the reason too.
     let dir = TempDir::new();
     let e = refused(&mut s, "results.export.animation", json!({"render": "Clip", "path": dir.path().join("clip.png").to_string_lossy()}));

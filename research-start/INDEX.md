@@ -1,0 +1,1695 @@
+# Issues of tangency-labs/fieldcraft
+
+- 1759 OPEN [smathles] Forms: going back to Size after choosing another sizing option should allow the automatic size again
+- 1758 OPEN [smathles] mesh.line.generate: record which sets and sections it made, and don't reuse deleted node labels
+- 1733 OPEN [AXKore] Transient coupled thermo-mechanical analysis (coupled_temperature_displacement with transient)
+- 1732 OPEN [AXKore] results.extremes and results.report: localized field peaks and exported engineering reports
+- 1731 OPEN [AXKore] Connectors: 6x6 viscous damping matrix and nonlinear stiffness curves (force(u) / moment(θ))
+- 1725 OPEN [AXKore] solver, engine: Craig-Bampton component mode synthesis (CMS) substructure reduction (`solve.cms`)
+- 1724 OPEN [AXKore] solver: opt-in preconditioned conjugate gradient (PCG) linear solver for static and heat steps
+- 1723 OPEN [AXKore] fatigue: multiaxial critical-plane stress-life fatigue for multi-channel load histories
+- 1722 OPEN [AXKore] interaction.tie: bond a shell edge to a solid face with moment transfer
+- 1721 OPEN [AXKore] explicit: rigid bodies and finite-rotation kinematic couplings
+- 1720 OPEN [smathles] Mesh refinement dialogue: refine locally by point/vertex, edge or face, with growth rate and midside node projection
+- 1714 OPEN [AXKore] model.initial_field.map: mapped initial fields keep stale old node labels after remeshing, merging, or renumbering
+- 1703 OPEN [AXKore] progress: isolate thread-local cancellation state across shared Rayon worker pools
+- 1666 OPEN [smathles] mesh.shell fast method: the rectangle blocks round a hole's O-grid don't line up (per-block counts, partial frame cuts)
+- 1663 OPEN [smathles] mesh.shell field method: a fallback face's triangle turns over on a tank's knuckle and fails the whole mesh
+- 1661 CLOSED [smathles] ui: one FEM workspace instead of Mesh, Model and Results, with every tab in one row
+- 1657 OPEN [Wookie1974] Verification: two-material patch tests on tet meshes that share an interface
+- 1655 OPEN [AXKore] solver: modal harmonic response to base excitation with per-mode damping
+- 1654 OPEN [AXKore] solver: thermal expansion for beams, trusses and shells in linear static steps
+- 1653 OPEN [AXKore] model.boundary_condition.submodel: drive a local submodel's cut boundary from a solved global step
+- 1652 OPEN [AXKore] results.convergence: mesh convergence study, error estimate and singularity detection for linear static steps
+- 1651 OPEN [AXKore] Import SolidCraft motion.load_case files as balanced static steps
+- 1650 OPEN [AXKore] frequency: extract natural modes around a preloaded static state (closed contacts included)
+- 1649 OPEN [AXKore] assembly.instance.move: move and rotate part instances to solve mechanism positions in one script
+- 1647 OPEN [maxwxyz] Transient heat: flag temperatures outside physical bounds even when the final frame looks normal
+- 1646 OPEN [AXKore] model.material.from_design: create materials, sets and sections from the open design
+- 1645 OPEN [AXKore] Connectors: full 6x6 stiffness matrix and clearance stops
+- 1644 OPEN [AXKore] results.free_body: section force and moment across a cut plane or a tie
+- 1643 OPEN [AXKore] model.amplitude.import_csv: import named tabular amplitudes from CSV and raise the point cap
+- 1640 CLOSED [smathles] mesh.shell: meshing all bodies of a tank fails with "a shell element turned over" where a leg is imprinted on a pad; each body alone meshes
+- 1613 OPEN [smathles] mesh.line.generate: an untagged chord across a curved body edge should not count as covering it
+- 1612 OPEN [smathles] mesh.line.generate: skip a curve shorter than the join tolerance instead of joining its own ends
+- 1611 OPEN [AXKore] results.envelope: smallest and largest value over static steps, and the step that gives it
+- 1610 OPEN [AXKore] Direct solver: let max_factor_entries go above 2 billion on machines that have the memory
+- 1607 OPEN [AXKore] Loads: angular acceleration, centrifugal load on shells, beams and point masses, and inertia relief for free bodies
+- 1606 OPEN [Tyler-Chiriboga] mcp: a cancellation path for `solve.probe`
+- 1605 OPEN [Tyler-Chiriboga] ui: cancel the contour rebuild of a fatigue field in the desktop
+- 1600 OPEN [fredrik-cae] Title: Add FreeBSD / GhostBSD /dev/hidraw* support in spacemouse-hid (fixes async-hid E0004 build failure)
+- 1599 OPEN [smathles] Sets of mesh labels silently point at unrelated elements after a remesh; no stale warning
+- 1598 OPEN [smathles] mesh.node.relax refuses shell meshes with an unclear 'invalid boundary surface' error
+- 1597 OPEN [smathles] mesh.shell quad4 can return a quad the shell element refuses as warped, while reporting poor: 0
+- 1596 OPEN [smathles] mesh.shell: curvature refinement uses the smallest radius in every direction (a fillet's minor radius sets the size round the whole tank)
+- 1595 OPEN [smathles] mesh.size.set: a growth rate per size control (transition speed per refinement)
+- 1594 OPEN [smathles] mesh.shell quad4: stepped bands and rings ignore the size field and growth rate (2.6–3× jumps)
+- 1593 OPEN [smathles] mesh.shell ignores local size controls (mesh.size.set)
+- 1592 OPEN [smathles] Density shown and typed in t/mm³ by default: use kg/m³, and expose unit overrides in the UI
+- 1591 OPEN [smathles] Section view: elements on the cut-away side can still be picked (click, hover, box and lasso)
+- 1590 OPEN [smathles] The previous command selection stays selected into the next command and cannot be removed
+- 1589 OPEN [smathles] Setup order differs between the Stages dock, the browser tree and the ribbon; the tree does not read top to bottom
+- 1588 CLOSED [smathles] New Step form ends with a Create Step button (from Insert before) that reads like the form submit and opens another step
+- 1587 OPEN [smathles] Amplitudes are made on the Steps tab and missing from the browser, though loads and boundary conditions use them
+- 1586 OPEN [smathles] Steps ribbon: seven procedure buttons duplicate the Step form choice, and the form icon does not follow the procedure
+- 1585 CLOSED [smathles] Tabular amplitude form shows no points table and no Add button
+- 1584 OPEN [smathles] One kind of set: geometry face sets work for every load (pressure included), and the mesh can be selected by its geometry
+- 1583 OPEN [smathles] Loads, boundary conditions and sections: target picked geometry directly, and several sets at once, without making a set
+- 1582 OPEN [smathles] A load or boundary condition made from a selection adds a set named <load>-set that the form gives no way to name
+- 1581 OPEN [smathles] mesh.line.generate: start a fully covered closed edge at a mesh corner, not the CAD seam
+- 1580 OPEN [smathles] mesh.line.generate: check crossings between the curves meshed now and the members kept from before
+- 1572 OPEN [dudedagger42] lbm-gpu: the hybrid collision's separate gradient_velocity pass costs about 30 % of a 3-D step
+- 1571 OPEN [dudedagger42] lbm-gpu: every chunk encodes all 64 Spalart–Allmaras sub-step slots, even when a step needs one or two
+- 1570 CLOSED [dudedagger42] lbm-gpu: periodic pull links are streamed on the device although wrapped addressing already does it
+- 1567 CLOSED [dudedagger42] lbm-gpu: an error during GpuFlow set-up panics wgpu ("Mismatched pop_error_scope") instead of returning it
+- 1562 OPEN [fluxxnexus] Feature request: reduce GPU HRR channel step time at fixed accuracy (collide and gradient_velocity)
+- 1560 OPEN [github-actions] SolidCraft canary: v0.71.0 breaks FieldCraft
+- 1559 OPEN [fluxxnexus] Bug: Musker verification reports Spalding friction velocity in two diagnostics
+- 1553 OPEN [Wookie1974] Verification: midsurface shell models (geometry.midsurface → mesh.shell) against closed forms and the solid model
+- 1549 OPEN [smathles] Beam rotation and orientation rules: model.beam.rotate, model.beam.orient, orientations from frame members (#1306)
+- 1543 OPEN [smathles] mesh.line.generate: beam and truss elements from 2D and 3D sketch curves and design edges (#1306)
+- 1542 OPEN [hendrikssiem12-a11y] Linear Pattern & Circular Pattern for Assembly Mode
+- 1537 CLOSED [3Djuche] Render: 3D extruded beam section display
+- 1536 CLOSED [3Djuche] Model, solver, decks: per-element beam orientation (model.beam.orientation)
+- 1535 CLOSED [3Djuche] Mesh: mesh.member.array to pattern line elements along a vector
+- 1532 OPEN [fluxxnexus] Bug: Claim and Triage no longer start on pull requests (GitHub Actions event policy)
+- 1529 CLOSED [3Djuche] Mesh: mesh.member.subdivide and mesh.member.extrude
+- 1528 OPEN [3Djuche] Mesh: mesh.member.subdivide and mesh.member.extrude
+- 1527 OPEN [jyviko] release: build times grew 44-79 % from 0.10.1 to 0.11.0 (wasmtime through SolidCraft's plugins, +99 packages)
+- 1526 OPEN [smathles] mesh.shell: nodes on ellipse and spline edges, spline faces, and every corner node on a curve still follow the tessellation
+- 1524 CLOSED [Wookie1974] geometry.bodies: curved edge lengths are measured on the tessellation polyline, so they come out short
+- 1523 OPEN [radisson3] GUI does not allow assigning faces to finite-volume fluid region boundaries
+- 1521 OPEN [radisson3] Save View does not appear to preserve CFD result visualization
+- 1518 OPEN [snopieur78] Feature: Nonlinear thermal gap conductance and surface-to-surface radiative coupling
+- 1517 OPEN [Wookie1974] oracle: NAFEMS FV12 and FV16 thin plate frequencies for shells (several published targets lie above the exact thin-plate values)
+- 1516 OPEN [Wookie1974] Check assembly: bodies that overlap, and parts not connected to the rest
+- 1514 CLOSED [jyviko] geometry: SolidCraft v0.65 tessellates a self-crossing STEP face instead of refusing it; the listing test lost its untessellatable body
+- 1513 OPEN [jyviko] xtask: the known-failure tier trusts the test name alone
+- 1512 OPEN [jyviko] mesh: corpus regressions after the design-system merge (hex no longer offered on two parts, worse hex and tet worst elements)
+- 1511 OPEN [lucasdavid47] Small-strain viscoelasticity (Prony series) in harmonic steps: storage and loss moduli (M17)
+- 1510 OPEN [jyviko] The octree mesher no longer meshes the ramp on a plate
+- 1509 OPEN [jyviko] The quad shell mesher turns a quadrilateral over (crank hex20 cross-section, shell-perforated-plate)
+- 1504 OPEN [jyviko] Meshing: coarse round hole lost its O-grid; a merged face keeps its seam in the hex mesh
+- 1502 CLOSED [zseljak] Plot for FOS
+- 1501 OPEN [jyviko] mesh: the size-5 crank-arm extrusion folds a cross-section triangle on a held edge
+- 1500 OPEN [a09418849] [Feature Request] Direct CAD Repair, Tri3 Mesh Repair & Shell-to-Tet Tools (Prototype Source Code Attached)
+- 1499 OPEN [jyviko] macOS: open a model double-clicked in Finder (open-documents event)
+- 1498 OPEN [smathles] mesh: field method leaves 11 side-by-side triangles round a hole
+- 1488 OPEN [Wookie1974] mesh.hex.octree returns a valid-element mesh that is outside the part (+2.7% volume) after its retries
+- 1487 CLOSED [3Djuche] Mesh: `mesh.member.create`, a straight beam or rod member between two nodes
+- 1486 OPEN [smathles] mesh.shell field: leftover triangles clump together; leave one only where the field is singular (#1401)
+- 1481 CLOSED [Wookie1974] ui: the Replace mesh prompt grows past the window with many meshed bodies, hiding its buttons
+- 1480 CLOSED [Wookie1974] Import warnings: say in plain words what a CAD file's notes mean, grouped, and whether to act
+- 1478 CLOSED [smathles] M8: midsurface of a thin-walled solid for shell meshes (geometry.midsurface)
+- 1476 OPEN [jyviko] Embedding: open SolidCraft inside FieldCraft, and FieldCraft inside SolidCraft
+- 1475 OPEN [smathles] gpu: a readback can panic when the GPU is out of memory
+- 1474 OPEN [FakeID-FX] Additive manufacturing-aware FEA with automatic global and local FFF/FDM print parameter optimisation (M22)
+- 1473 OPEN [FakeID-FX] AI-accelerated topology optimisation and physics-informed surrogate models (M22)
+- 1472 CLOSED [flexcut] Incorrect viewport framing and orbit pivot for mesh-only models - impact on AI/MCP-driven workflows
+- 1471 OPEN [tapir] Flatpakref link is broken
+- 1463 CLOSED [smathles] mesh-gpu: the shell's orientation and position fields on the GPU, opt-in per mesh.shell (#1353)
+- 1459 CLOSED [jyviko] Pick a face, surface or curve and apply a load: the set is made from the selection
+- 1458 CLOSED [PapaBored] mesh: export a shell (surface) mesh with its persistent face names (e.g. Gmsh MSH 4.1 physical groups)
+- 1455 OPEN [dbambus] EM: simulate a metal part as it comes from CAD, with vacuum around it and ports in its openings
+- 1446 OPEN [dbambus] EM phase 5 (RFC 0001): S-parameter chart, Smith chart, radiation patterns, complex field contours
+- 1445 CLOSED [donovaly] regression: Fieldcraft compilation error under Windows with wgpu-hal
+- 1439 OPEN [donovaly] unnecessary mut in crates\ui-egui\src\files.rs
+- 1435 CLOSED [smathles] mesh.shell: carry curve ids through splits and collapses, and bound weld's T-junction repair by the element budget (#1326 follow-ups)
+- 1420 OPEN [jyviko] results: one chunked results store (Zarr v3) for every analysis kind, replay, restart and editing
+- 1419 OPEN [jyviko] flow: absorbing layers at open boundaries for FV and LBM (CPU and GPU)
+- 1417 CLOSED [AXKore] perf(solver): parallelize and cache-tile PSD O(N * M^2) modal superposition
+- 1415 CLOSED [AXKore] perf(explicit): eliminate per-face heap allocations and parallelize contact surface prep
+- 1413 CLOSED [AXKore] perf(solver): cache constant linear elastic stiffness CSR in nonlinear static
+- 1411 CLOSED [AXKore] perf(solver): parallelize Reduction::reduce and eliminate O(nnz log deg) binary search in Csr::mirror_lower
+- 1409 CLOSED [AXKore] perf(solver): eliminate O(S * E) linear scan in EM far-field Huygens surface locate
+- 1405 OPEN [smathles] mesh: worst-element smoothing of quad shell meshes on the surface (#1353)
+- 1404 OPEN [smathles] mesh: quality-monotone topological cleanup of quad shell meshes (#1353)
+- 1403 OPEN [smathles] mesh.shell: all-quad by perfect matching and local repair, the split only as fallback (#1353)
+- 1402 OPEN [smathles] mesh.shell: aligned quads by Delquad frontal L∞ point placement (option C, #1353)
+- 1401 CLOSED [smathles] mesh.shell: field-aligned quads from an Instant Meshes position field (option D, #1353)
+- 1400 CLOSED [smathles] mesh: a deterministic orientation (cross) field over a whole shell, aligned to curves and features (#1353)
+- 1399 OPEN [smathles] mesh.shell: quad-dominant shells by optimal matching, with an even segment count on every curve (#1353)
+- 1398 OPEN [smathles] mesh: optimal triangle-to-quad matching (Edmonds), in place of greedy pairing (#1353)
+- 1397 CLOSED [smathles] mesh.shell quads, step 0: warp, quad quality in the reply, a shell corpus and a baseline (#1353)
+- 1393 OPEN [AXKore] feat(motion): import SolidCraft assembly joints and motion studies into FieldCraft
+- 1385 CLOSED [github-actions] SolidCraft canary: v0.67.1 breaks FieldCraft
+- 1379 OPEN [jyviko] results: slices through a 3D finite-volume result (unstructured hex and wedge cells)
+- 1378 OPEN [jyviko] fv: a slip (symmetry) wall condition on the CPU and the GPU zone
+- 1377 OPEN [jyviko] mesh: a 2D flow mesh command (wall layer and free quads, extruded one cell)
+- 1376 CLOSED [jyviko] fv: finite-volume fluid analysis in the app (model, commands, forms, results, cylinder sample)
+- 1375 CLOSED [donovaly] Fieldcraft compilation error under Windows with wgpu-hal
+- 1363 OPEN [jyviko] fv-gpu: cut the bytes the step's kernels read (forces, flux_rhs, sweep)
+- 1361 OPEN [astrogabri] Add a Computational Transparency Mode to inspect the complete simulation process
+- 1359 CLOSED [smathles] Debug build panics when the ribbon's Search commands field is clicked (egui: widget changed layer during the frame)
+- 1358 OPEN [smathles] UI: show shell normals and choose a pressure's side (inside, towards a point, flip), with a preview and balance readout
+- 1357 OPEN [smathles] Pressure on shells: no way to apply it through geometry or choose the loaded side; no check that it balances
+- 1356 OPEN [smathles] Discussion: define idealisations (element type, order, thickness/profile, material) per region in one step, for 1D, 2D and 3D
+- 1355 CLOSED [smathles] Shell thickness is hard to find: Section greyed out without a material, form defaults to Solid on a shell mesh, search misses "thickness"
+- 1354 CLOSED [smathles] mesh.shell: second-order shell meshes (tri6, quad8) with mid-side nodes on the surface
+- 1353 OPEN [smathles] mesh.shell: quad4 shell meshes (quad-dominant and all-quad) of surface bodies
+- 1349 OPEN [dudedagger42] Windows: lbm-gpu fails to compile since the 3D-mouse deps (gpu-allocator and wgpu-hal on different windows crates)
+- 1346 OPEN [federicocasalini75-dev] Tet mesh of a STEP elliptic cylinder: lateral skin nodes lie inside the ellipse, and refining does not help
+- 1344 CLOSED [jyviko] fv: grid-scale lift noise grows on the open cylinder and diverges at Re 200
+- 1341 OPEN [jyviko] fv-gpu: the finite-volume zone on the GPU, S1 (device, lines, buffers, operators)
+- 1339 OPEN [dudedagger42] M26 (#1325): the backward-facing step as validation, and two measured formulas (D3Q19-I equilibrium, pressure-gradient SA wall law)
+- 1337 CLOSED [ExMonsterJoker] History: in-place editing of journal steps with atomic tail replay
+- 1334 CLOSED [jyviko] mesh: the planar mesher leaves the super-triangle's corner nodes in its mesh
+- 1333 OPEN [jyviko] fv: a faces-primary scheme for the wall zone (Perot 2000), studied before S2 (#1325)
+- 1331 CLOSED [ExMonsterJoker] Material library: add cited ASME BPVC and API 5L pressure-vessel and piping steels (M17)
+- 1330 OPEN [jyviko] corpus: attribute each part moved by the SolidCraft v0.54.0 repin to its SolidCraft commit
+- 1325 OPEN [jyviko] fv: the finite-volume flow solver core (zonal hybrid S1)
+- 1318 CLOSED [Wookie1974] Results probe can't be dismissed (Esc, empty-space click and Clear selection don't close it)
+- 1316 CLOSED [TheApache142857] Factor of safety against yield on a static stress result (yield strength ÷ von Mises)
+- 1309 OPEN [smathles] M16: implicit transient dynamics (Newmark, HHT-α, generalised-α), linear first
+- 1308 OPEN [smathles] M15: geometrically exact beams and total Lagrangian trusses in nonlinear static steps
+- 1307 OPEN [smathles] M15: finite-rotation shells in nonlinear static steps (total Lagrangian, curved MITC, objective drilling)
+- 1306 OPEN [smathles] 1D elements: beam models from geometry or drawn from scratch, profile libraries and custom cross-sections (research)
+- 1305 OPEN [jtravs] Nonlinear static: equivalent plastic strain per frame, as a contour field and in the VTU export
+- 1304 CLOSED [jtravs] Nonlinear static steps that continue from the end of the previous step (preload, then service load)
+- 1303 OPEN [jtravs] solver: mortar contact between non-matching tet10 faces stops at a strain of about 5e-4 with nonlinear geometry (uniform compression, exact solution)
+- 1302 CLOSED [jyviko] Nonlinear GPS: the pressure and contact refusal fires for any GPS section in the model, and the results check skips frame reference-point lengths
+- 1300 CLOSED [smathles] Navigation: the view does what SolidCraft's Navigation preferences say (orbit around, free orbit, roll, button map, wheel speed, trackpad)
+- 1295 CLOSED [jyviko] solver: a nonlinear elastic step stalls at its second increment on a lightly loaded model (energy criterion against round-off)
+- 1291 CLOSED [jyviko] decks: Abaqus reader refuses a generalized plane strain reference node that also sits in a wider node set
+- 1290 OPEN [jyviko] lbm: the musker wall model's transfer disagrees with its own law (C_f error grows on finer grids with ν_t fixed)
+- 1289 CLOSED [jyviko] decks: LS-DYNA plane strain quad4 writes the shell hourglass type on a 2D solid form
+- 1282 OPEN [jyviko] M15: follower pressure and contact on generalized plane strain sections at finite strain
+- 1281 CLOSED [jyviko] M4: LS-DYNA decks for axisymmetric solids (*SECTION_SHELL ELFORM 15)
+- 1279 OPEN [jyviko] M20: crack propagation by remeshing (K/J-driven direction and advance, Paris fatigue growth); phase-field later
+- 1278 OPEN [jyviko] M4: nonlinear generalized plane strain and axisymmetric shells
+- 1277 CLOSED [jyviko] M4: Nastran and LS-DYNA decks for generalized plane strain and axisymmetric shells
+- 1276 OPEN [jyviko] M4: read CPEG and SAX elements from Abaqus decks
+- 1275 OPEN [jyviko] M4: three-node axisymmetric shell (SAX2)
+- 1269 OPEN [jyviko] Epic: M5 structured hex — the remaining work
+- 1268 OPEN [jyviko] Hex: quality optimisation after the structured meshers (corpus parts below 0.2 scaled Jacobian)
+- 1267 CLOSED [jyviko] Quad: all-quad meshing of curved B-rep faces
+- 1266 CLOSED [jyviko] Hex: mapped all-hex sphere (seven-block cubed sphere)
+- 1265 OPEN [jyviko] Hex: automatic 3D decomposition of a body into sweepable and mappable regions
+- 1264 CLOSED [jyviko] Hex: quadratic pyramid (pyramid13) transitions so order-2 hex–tet cells conform
+- 1262 OPEN [Tyler-Chiriboga] GPU solves: choose which adapter to use when a machine has several equal cards
+- 1252 OPEN [LUKE-hyungjin] ui: Korean in the browser build, with a Hangul face fetched on demand
+- 1249 CLOSED [jyviko] Engine tests: TempDir collides with a leftover directory under nextest (flaky "File exists")
+- 1248 OPEN [dbambus] Cyclic symmetry: model one sector of a rotationally periodic part (linear static and modal)
+- 1247 OPEN [AXKore] crash reports: a lost graphics device skips frames without writing a report
+- 1243 CLOSED [smathles] A set of a whole body finds none of its 2D mesh elements ("body … is not on the mesh"); the same body's face works
+- 1242 CLOSED [smathles] Surface bodies from SolidCraft can't be shell-meshed, and the meshers report them as broken ("invalid boundary surface")
+- 1240 OPEN [jyviko] Magnetostatics: a published TEAM benchmark as an oracle case
+- 1239 OPEN [liujvnes] Add Chinese Simplified and Traditional Chinese to the interface language
+- 1230 OPEN [snibo13] RFC: low-frequency magnetostatics (2D Az, machines)
+- 1223 OPEN [jyviko] ui-egui tests: usage recording is a process-wide flag that tests flip without the lock (flaky settings cancel test)
+- 1220 OPEN [AXKore] Plugin host: sandboxed WebAssembly command plugins on the shared craft-plugin runtime
+- 1214 OPEN [amugoodbad229] Add solver for aerodynamics testings!
+- 1210 OPEN [jyviko] Settings: take SolidCraft's Appearance, Layout, Graphics and Navigation preference pages
+- 1203 OPEN [Johndev-mos] lbm: actuator-disk / momentum-source zone for propeller and rotor downwash simulation
+- 1202 OPEN [Johndev-mos] modal/dynamics: effective modal mass participation factors and base-excited random vibration (PSD)
+- 1198 CLOSED [AXKore] FieldCraft 0.8.1 (format 57) cannot open designs saved by SolidCraft 0.51.2 (format 64) or 0.52.0
+- 1197 OPEN [jyviko] deps: SolidCraft v0.51.0 brought 60 crates FieldCraft may not need; Flatpak can't vendor solidcraft-doc
+- 1191 OPEN [Come2World] decks: import Abaqus coupling constraints and rigid-body/MPC definitions
+- 1190 CLOSED [jyviko] em: conductivity through the units system; a layout error in the cavity Q loss must not be silent (follow-up to #1183)
+- 1189 CLOSED [Come2World] Bug: Read Abaqus Deck. Could not support Chinese characters
+- 1188 OPEN [Come2World] Need a file open button for input deck function.
+- 1187 CLOSED [Come2World] Bug: Read Abaqus Deck: limit reached: ~/Downloads/xxx_mesh.inp: 95 MB (at most 64 MB)
+- 1185 CLOSED [github-actions] SolidCraft canary: v0.51.0-nightly.20261127.168.1 breaks FieldCraft
+- 1184 OPEN [smathles] Bug: Generate Tet Mesh: body `tank`: invalid boundary surface: 71 defects; open edge 0–1 at (478.596, 205
+- 1182 OPEN [Yuraraexe] fieldcraft-cli run: print each command's reply with --results, as solidcraft-cli run does
+- 1179 CLOSED [JohannesMaierhofer] Feature request: export CAD bodies and named face sets to STEP before meshing
+- 1178 CLOSED [JohannesMaierhofer] Add geometry-based set creation to Prepare
+- 1177 OPEN [JohannesMaierhofer] Allow wireframe display for individual body meshes
+- 1176 CLOSED [JohannesMaierhofer] Allow Up and Down arrow key navigation in the Model Browser
+- 1175 OPEN [jyviko] mesh: pinhole-block's octree mesh fails at SolidCraft e41debf (regression from the #1152 repin)
+- 1173 CLOSED [JohannesMaierhofer] Allow deleting a body mesh from the Model Browser
+- 1172 OPEN [JohannesMaierhofer] Generate conforming Tet4 meshes across shared material interfaces
+- 1171 CLOSED [jyviko] decks: rod3 is written and read as T3D3 in model order; Abaqus puts the middle node second
+- 1167 CLOSED [jyviko] ui: nonlinear_static load_paths has no form field, so editing such a step is refused
+- 1166 OPEN [jyviko] ui: reach and consistency of the features merged since 2026-11-20 (fluid step, material tables, fluid results)
+- 1161 CLOSED [Wookie1974] Solver: order the factor on the graph after tie and coupling elimination
+- 1158 OPEN [jyviko] M4: four owner decisions (F1 scope, F4 element formulations, F5 field temperature input, F6C shell drilling)
+- 1157 CLOSED [jyviko] io: encode checks fluid results only; a heat or explicit result that reading refuses can be saved
+- 1156 OPEN [jyviko] lbm-gpu: concurrent_solves_on_the_shared_device_read_back segfaulted once on the GB10 after a driver error
+- 1155 CLOSED [jyviko] lbm-gpu: one definition for the constants native.rs and lbm.wgsl both write (WG, KIND_*, FACE_*, OUTLET)
+- 1154 OPEN [jyviko] LES: warn or refuse when the regularised or hybrid collision runs inside its stream-instability region (#785 step 6, owner decision)
+- 1153 OPEN [jyviko] LES: the Re 3900 cylinder's C_d depends on an undocumented start seed (1.113 with it, 1.437 without), and the inlet ramp destabilises fixed σ 0.99
+- 1144 CLOSED [Wookie1974] Support implicit ties on quadratic faces (tet10/tri6, hex20/quad8)
+- 1143 CLOSED [Wookie1974] Navigate the 3D view with a 3D mouse (all 3Dconnexion SpaceMouse models)
+- 1141 CLOSED [jianzhichun] Re-pin SolidCraft past v0.42.0: designs from SolidCraft 0.43–0.49 (formats 58–67) do not open
+- 1136 CLOSED [jyviko] develop red: Procedure::Fluid initializers in flow.rs tests miss inlet_ramp (#1135 after #1118)
+- 1134 CLOSED [jyviko] Inlet ramp: one-period residual 3.3 % above the closed–open mode theory
+- 1124 CLOSED [jyviko] Fluid results: default slice on a symmetry plane
+- 1113 OPEN [mrivanandreev] Add a Homebrew cask for FieldCraft on macOS
+- 1111 OPEN [jyviko] lbm: an interpolated-wall 2-D run printed a fluid cell with density 0 (lead, unreproduced)
+- 1110 OPEN [jyviko] LES: separate the regularised instability's share of the ρ ±7–17 % noise from under-resolution
+- 1109 OPEN [jyviko] LES: rerun #791 (TRT negative drag) and #788's Musker and dynamic-σ rows after the two-step force (#1093)
+- 1108 OPEN [jyviko] lbm-gpu: GPU kernels for spalding_bounce_matched, then the Re_τ 2000 and 5200 acceptance (#1105 follow-up)
+- 1107 OPEN [jyviko] lbm: local grid refinement to reach published LES resolution (~80 cells per diameter), and absorbing layers at open faces (#785 step 8)
+- 1106 CLOSED [jyviko] LES: rerun cylinder Re 3900 and square Re 22 000 with HRR + Vreman and dynamic σ (#785 step 7)
+- 1105 CLOSED [jyviko] lbm: a matched wall model, Han's law sampled at 3Δx with a mixing-length layer below (#785 step 5)
+- 1104 CLOSED [jyviko] LES: record the void and changed results, and warn when LES runs with staircase walls on curved bodies (#785 steps 2 and 4)
+- 1103 CLOSED [jyviko] lbm: ramp a velocity inlet from the initial field over a stated time, so bluff-body starts leave no acoustic transient (#785 step 3)
+- 1101 CLOSED [jyviko] lbm: on-node wall boundary nodes take no body force, so each wall carries a(δ−Δx/2) in a force-driven channel
+- 1099 OPEN [jyviko] decks: do the three targets accept negative distributing-coupling weights? (licensed-user cross-check)
+- 1097 OPEN [jyviko] ui-egui: settings test cancel_restores_the_snapshot… is flaky (global usage state raced by another test)
+- 1095 OPEN [Yuraraexe] Material library: support JIS material designations (e.g. SS400, A5052, S45C, SUS304)
+- 1094 OPEN [jyviko] OpenFOAM: fluid steps as OpenFOAM cases, and results read back (finishing #950)
+- 1091 CLOSED [jijinbei] solver: Lanczos returns unconverged Ritz pairs when its basis budget runs out or the next block does not fit
+- 1090 CLOSED [jijinbei] results.path fails with "path point location remains unresolved" inside undistorted tet10 blocks and on some tet4 surface points
+- 1088 OPEN [ExMonsterJoker] Panels: pop out panels to native desktop windows and drag out of the app (SolidCraft parity)
+- 1087 OPEN [jyviko] Import follow-ups from #1052's review: v3 fixtures in the real-file tests, hostile-test causes, glTF warning match
+- 1083 CLOSED [jyviko] docs: parity.md's M4 rows for the solver and results are out of date
+- 1078 CLOSED [jijinbei] RFC 0001: edges and faces in the DofLayout, Nédélec elements and the cavity step (phases 1 and 2)
+- 1077 OPEN [jyviko] shells: MITC4 is 74 % too stiff on the MacNeal–Harder twisted beam (warped elements, 12 × 2)
+- 1074 CLOSED [jyviko] loads: a temperature load that varies in space (activates NAFEMS LE11)
+- 1073 CLOSED [jyviko] elements: axisymmetric shells (two-node conical frustum); fixes the nafems-le7 known failure
+- 1072 CLOSED [jyviko] elements: axisymmetric elements with twist
+- 1071 CLOSED [jyviko] elements: generalized plane strain
+- 1070 CLOSED [jyviko] elements: pipe elements with internal pressure (elbows later)
+- 1069 CLOSED [jyviko] elements: planar beams in 2D models (u_x, u_y, θ_z)
+- 1068 CLOSED [jyviko] elements: three-node (quadratic) Timoshenko beam, straight or curved
+- 1067 CLOSED [jyviko] elements: Euler–Bernoulli (cubic) two-node beam
+- 1066 OPEN [jyviko] oracle: MacNeal–Harder twisted beam and pinched hemisphere shell benchmarks (pending cases)
+- 1065 OPEN [jyviko] EM phase 1: entity-keyed DofLayout (edges and faces), RFC 0001 §3.1/§8
+- 1063 CLOSED [jyviko] lbm: TRT grows about a uniform stream at the laminar floor (τ⁺ 0.505, oblique, U 0.05)
+- 1061 CLOSED [jyviko] Roadmap: M24 polymer melt and creeping flows (steady thermal solver, viscoelastic fluids)
+- 1059 CLOSED [jyviko] lbm: MIN_LINK_FRACTION 0.01 clamps q near 0 and costs interpolated walls an order (1.72 vs 2.00)
+- 1057 OPEN [jyviko] lbm: Han's wall-function bounce does not reproduce its own A20 channel (C_f +53 % MRT, −52 % HRR)
+- 1055 OPEN [jyviko] lbm-gpu: one-signed f32 momentum drift in TRT, and check_les's underived 1e-4 bar
+- 1051 CLOSED [jyviko] ci: ui-egui every_kit_message_id_has_english needs packages the build never downloads (ct-codecs), red on PRs
+- 1049 CLOSED [jyviko] Import: open what SolidCraft reads; volume meshing only from a B-rep; triangle files as obstacles
+- 1045 OPEN [jyviko] lbm: Poiseuille mid-channel error converges at order 1.45 with a pressure outlet
+- 1044 OPEN [eaglechlapf] Grid Static: a linear static solve on a background grid (finite cell method), for parts and assemblies
+- 1042 OPEN [JohannesMaierhofer] Restore Intel macOS packages for regular releases
+- 1039 OPEN [jyviko] fracture: model.crack.create and the domain-integral J (RFC 0002 port steps 2–3)
+- 1038 CLOSED [jyviko] determinism: result-producing transcendentals go through libm, not the platform's maths library
+- 1036 OPEN [jyviko] solver: faer as an opt-in factorization backend behind Factor
+- 1034 CLOSED [Tyler-Chiriboga] Explicit self contact: a layer squeezed through its thickness touches itself (false contact force), with a fix and self-contact verification
+- 1033 CLOSED [Tyler-Chiriboga] Stress-life (S-N) fatigue of a linear static result: rainflow, mean-stress corrections, Miner damage
+- 1032 OPEN [Tyler-Chiriboga] Viscoelastic hyperelastic material (Prony series) in explicit dynamics, so a rubber impact loses energy
+- 1030 CLOSED [devallibus] lbm: obstacle wall velocities are scaled to lattice units twice
+- 1025 OPEN [federicocasalini75-dev] Return the traced streamline points (results.streamlines) and export fluid results to a file
+- 1024 CLOSED [federicocasalini75-dev] Distributing coupling: equal nodal weights make a uniformly pulled end face over-compliant (hex20)
+- 1023 OPEN [federicocasalini75-dev] Coupled temperature–displacement: a linear temperature field in a free bar gives spurious stresses and a warped end face
+- 1016 OPEN [dudedagger42] lbm: wall laws for the Spalart–Allmaras model, and a half-way on-node wall, on the CPU and the GPU
+- 1014 CLOSED [dudedagger42] lbm-gpu: regularized and hybrid collisions drift from the CPU in mean momentum
+- 1008 OPEN [dudedagger42] lbm: wall function for the Spalart–Allmaras model, and Han's on-node wall at obstacles, edges and inlets
+- 1006 CLOSED [dudedagger42] lbm: a Reynolds-averaged eddy-viscosity model (Spalart–Allmaras) beside the LES closures
+- 1004 CLOSED [dudedagger42] A velocity inlet under MRT goes unstable at low viscosity (CPU)
+- 1002 OPEN [dudedagger42] Interpolated walls make or lose mass: the mean density drifts on walls that cut the grid
+- 1000 CLOSED [dudedagger42] Interpolated walls: a three-node (quadratic) form for walls turned against the grid
+- 998 CLOSED [dudedagger42] Interpolated walls: links whose solid cell lies across a periodic face never find their crossing and fall back to half-way
+- 996 CLOSED [dudedagger42] lbm tests: exact laminar references for interpolated walls that cut the grid
+- 994 CLOSED [dudedagger42] solve.fluid: report the true largest Mach number and warn above 0.1
+- 993 OPEN [Schildkroet] Linux/GNOME Wayland: window closes while orbiting a heavy fluid result (`Connection reset by peer`, `WinitEventLoop(ExitFailure(1))`); fine under XWayland
+- 991 OPEN [jijinbei] ui: Japanese text is drawn as empty boxes (file names, the browser's root, messages)
+- 989 OPEN [jijinbei] Geometry: the space inside a hollow part as a body (waveguide interiors, internal flow)
+- 986 CLOSED [jyviko] Support links open the Ko-fi membership tiers
+- 984 OPEN [jyviko] Design iteration: study.update and study.sweep on SolidCraft parameters, the first slice of M22
+- 983 OPEN [jyviko] Material library: more cited entries, polymers and cast irons, and a library-first material dialog (M17)
+- 982 OPEN [jyviko] Contact in a linear study: the refusal and the UI offer the nonlinear step in one click (M7)
+- 981 CLOSED [jyviko] Loads: bearing, hydrostatic, remote force and spatially varying pressure (M7)
+- 980 CLOSED [jyviko] Supports for linear static: frictionless, cylindrical, local-frame and remote displacement (M7)
+- 979 CLOSED [jyviko] Open STEP and IGES files directly with geometry.open (M1)
+- 973 CLOSED [jyviko] README: link the latest release at the top
+- 971 CLOSED [jyviko] RFC: high-frequency electromagnetics (Nédélec elements, complex solves)
+- 969 OPEN [Tyler-Chiriboga] geometry.bodies refuses a body with keys 1 µm above a chamfer: "tessellation: face 0 (cone): edge 1: more than 20000 nodes"
+- 967 OPEN [Tyler-Chiriboga] Open a design saved by a newer SolidCraft with a notice when everything in it was read, as SolidCraft does since 0.40.0
+- 966 OPEN [Tyler-Chiriboga] MCP `open` refuses a SolidCraft `.sc` design by its extension (`geometry.open` opens it)
+- 965 CLOSED [Tyler-Chiriboga] Solver diagnostics on Windows: the MCP reply's path is `\\?\~\…`, and `crashes list` prints `vv0.8.0`
+- 964 OPEN [batoceragaming] Please add water in fluid
+- 963 OPEN [JohannesMaierhofer] Add an optional NGSolve backend for user-defined PDEs and magnetic forces
+- 962 OPEN [batoceragaming] Any plan to support Arm64 in the near future?
+- 958 OPEN [jyviko] lbm: the TRT bulk collision grows below τ⁺ ≈ 0.5025 at Ma 0.087 with Λ = 3/16
+- 954 CLOSED [jyviko] ui: one preference the app can't read resets all preferences
+- 946 CLOSED [jyviko] RFC: port WARP3D's fracture capabilities, with its LGPL and non-free parts replaced by our own
+- 941 OPEN [bluecmd] Help wanted: run-to-run and cross-machine reproducibility of a channel case (same input, same commit)
+- 940 OPEN [bluecmd] Help wanted: refinement order of curved-wall drag for a periodic sphere array in Stokes flow (analytic reference)
+- 939 OPEN [bluecmd] Help wanted: external-flow drag benchmarks (sphere Re 100, Schäfer–Turek cylinder 2D-2, cylinder Re 3900)
+- 938 OPEN [bluecmd] Help wanted: wall-modelled channel LES vs Lee & Moser DNS at Re_tau ≈ 950 and 2000
+- 937 OPEN [bluecmd] Help wanted: TRT with `musker` and a porous trip fails at step 2,887 in a periodic channel; MRT completes 4,000 (reproducer included)
+- 935 OPEN [Sam-47515301] screenshot: an option for the contour legend and for drawing without mesh lines
+- 927 OPEN [jyviko] LES: wall models on interpolated (Bouzidi) walls, with the wall distance and normal from the true surface
+- 916 OPEN [bluecmd] Provenance in every solve.fluid reply and run directory, and `fieldcraft-cli --version --verbose`
+- 915 OPEN [bluecmd] Steady rule with averaging: a standard error and a stationarity check per monitor, and an optional target error
+- 914 OPEN [bluecmd] solve.fluid estimate: regime warnings before the run (relaxation time, Mach, grid Reynolds, y⁺)
+- 913 OPEN [bluecmd] solve.fluid estimate: a short calibration for throughput, wall time and output size
+- 912 OPEN [bluecmd] Fluid checkpoints on the GPU backend
+- 911 OPEN [bluecmd] Fluid checkpoints: extend a run's length on resume
+- 910 OPEN [bluecmd] Fluid checkpoints: keep the previous generation beside the newest
+- 909 OPEN [bluecmd] solve.fluid: a wall-clock budget, a stop file, signal handling in fieldcraft-cli, and a checkpoint on every clean stop
+- 908 OPEN [bluecmd] solve.fluid: health samples with warn and stop limits, and a stop on sustained exponential growth
+- 907 OPEN [bluecmd] solve.fluid: an optional run directory with live status, monitor and health logs, and the final reply
+- 906 CLOSED [bluecmd] Two Smagorinsky Couette GPU verification tests miss the 1e-6 density bound on an RTX 4090 (1.43e-6)
+- 904 CLOSED [bluecmd] The uniform pressure outlet reflects outgoing acoustic waves almost entirely (|R| 0.996 at ω 0.01)
+- 903 OPEN [takuto-NA] Automatic volume meshing with a hex preference and quality requirements
+- 901 CLOSED [jyviko] tet: a fine exact seed on a short edge loses a node (8 on a 10 mm edge gives 7)
+- 899 CLOSED [jyviko] hex: the round-disk O-grid's quality depends on its rim count (best at 16; 20 gives 0.776)
+- 896 OPEN [thomschlie] tests red on develop since the solidcore kernel (d0242f6d): tet_metric_547, a fillet's nodes on its torus
+- 895 CLOSED [jyviko] hex: revolve refuses a straight tube ("the projected outline encloses no region")
+- 894 CLOSED [jyviko] tet: exact seeds are not held (an edge seed of 12 gives 11 edges; counts depend on seed order)
+- 892 CLOSED [Dinkelbeeerg] Beam sections from section properties (area, I_y, I_z, J, shear areas)
+- 888 OPEN [jiaqiwang969] Curved quadratic shells: MITC8 and MITC6-a, with distorted multi-element patch tests
+- 887 OPEN [jiaqiwang969] Composites: material orientations, layups, lamination stiffness and ply results on flat shells (M18)
+- 885 CLOSED [jiaqiwang969] Solver: parallel assembly with fixed row ownership, bit-identical to serial
+- 884 CLOSED [jiaqiwang969] Solver: symbolic column counts in parallel, identical for any thread count
+- 883 OPEN [jiaqiwang969] Solver: a deterministic multilevel nested-dissection ordering as a third candidate
+- 882 OPEN [jiaqiwang969] Bolt pretension on a cut section, by exact constraint elimination (M7)
+- 881 CLOSED [jiaqiwang969] Harmonic response: complex LDLᵀ, direct and modal steady-state steps (M16)
+- 876 OPEN [takuto-NA] Investigate fillet-stress convergence of the automatic octree route
+- 875 OPEN [takuto-NA] General hex-dominant meshing: implementation strategy and validation
+- 848 OPEN [ClaytonRehder] ARM Version
+- 842 CLOSED [bluecmd] One-click symmetry plane for flow and heat
+- 841 OPEN [bluecmd] Parameter studies over model inputs with tabulated derived results
+- 840 OPEN [bluecmd] Guided setup for conjugate heat-transfer models
+- 839 CLOSED [bluecmd] Radiation to ambient from solid surfaces
+- 838 OPEN [bluecmd] Thermal and fluid material library with temperature-dependent properties
+- 837 OPEN [bluecmd] Derived heat-exchanger results: heat rate, face averages, pressure drop, duty and energy balance
+- 836 OPEN [bluecmd] Thin conducting walls and internal baffles between fluid regions
+- 835 OPEN [ipechman] [Feature Request] Modern, workflow-first UI/UX inspired by SimScale
+- 834 OPEN [Tjapan] Feature Request: Official Docker Image with Browser-Accessible GUI
+- 824 OPEN [bluecmd] Frictionless contact between nonmatching Hex8 blocks stalls before full load on a uniform-compression problem with an exact solution
+- 823 CLOSED [bluecmd] Uniform pressure outlet destroys an exact uniform-flow state and trips the stability guard (TRT and MRT)
+- 822 CLOSED [Tyler-Chiriboga] solve.probe on a transient heat step returns the end-of-step heat_flux for every frame
+- 821 OPEN [gerard77777] Add open-source solvers
+- 820 CLOSED [bluecmd] Velocity inlet with slip side faces amplifies a small transverse disturbance until the guard trips (TRT, τ ≤ 0.507, empty box)
+- 819 CLOSED [bluecmd] Uniform pressure outlet destroys an exact uniform-flow state and trips the stability guard (TRT and MRT)
+- 818 CLOSED [semmelrinde] Bit-identical CPU speedups from a profiling pass (#804–#813)
+- 802 OPEN [Tyler-Chiriboga] FDM parts: take the layer direction from SolidCraft's print face, and report the stress across the layers
+- 801 OPEN [HiroKenEz] Translate the desktop app's interface, starting with French
+- 800 OPEN [thomschlie] lbm-gpu: the throughput benchmarks fail in parallel on NVIDIA with "the readback did not complete"
+- 799 CLOSED [thomschlie] fieldcraft-cli panics when its stdout is closed (| head) or full
+- 798 OPEN [bluecmd] Staircase geometry: drag depends on how many cells span the body and on where it sits on the grid (periodic Stokes sphere +11.7 % at R = 3 cells; Schäfer–Turek C_d,max +6.7 % at D/Δx 20 and −8.5 % on a half-cell shift)
+- 797 OPEN [bluecmd] At the default lattice velocity 0.05 the Re 3900 cylinder develops ±5 % density excursions and a local Mach of 0.15; halving it cleans the field but leaves the drag at +38.6 %
+- 796 CLOSED [bluecmd] Short-window block error bars understate LES drag error: a later 400–600 D/U window raises the Re 3900 cylinder's C_d by 22.6 % while the force noise grows, and ±0.0003 intervals sit on a 6.7 % bias
+- 795 CLOSED [bluecmd] Channel studies' stopping rule tests the signed lag-1 block correlation, so anticorrelated (alternating) blocks pass as "decorrelated"
+- 794 CLOSED [bluecmd] `spalding_bounce_halfway` amplifies an odd–even mode of the wall rows with every collision operator (+5.6e-5 to +1.3e-1 per step) and breaks the run
+- 793 CLOSED [bluecmd] The runtime guard certifies execution, not validity: completed LES runs with ±25–37 % density excursions, local Ma 0.35 and force spikes 10–20× the mean are reported like any other
+- 792 CLOSED [bluecmd] Sphere at Re 100 with TRT at τ = 0.518: the run goes unstable at the velocity inlet (GPU at 11.4 D/U, CPU at 19.7 D/U); the regularized collision survives but gives C_d +12.5 % and spurious unsteadiness
+- 791 CLOSED [bluecmd] Coarse TRT LES runs to completion with a negative mean drag (C_d −3.8 ± 4.5) and the guard never trips
+- 790 OPEN [bluecmd] MRT fails within the first D/U at every LES bluff-body setting tried (τ ≈ 0.5001–0.5005)
+- 789 CLOSED [bluecmd] Square cylinder at Re 22 000: C_d 4.11 ± 0.14 against about 2.1, with force spikes to 24.8 and an unusable Strouhal number
+- 788 OPEN [bluecmd] Cylinder Re 3900: mean drag moves by −25 % (3D vs one-cell span), +80 % (Musker wall model on) and +22 % (dynamic HRR σ, which also suppresses spanwise motion)
+- 787 OPEN [bluecmd] Circular cylinder at Re 3900: C_d 1.354 ± 0.040, 36.8 % above the experimental 0.99, and not converged across N = 12 / 16 / 24
+- 786 CLOSED [bluecmd] Musker wall model: the carried wall stress is 16.75 % below Dean while the model's inferred stress is within 2 % (channel Re_τ 950)
+- 785 OPEN [bluecmd] LES accuracy and stability: drag and wall-stress errors (tracking)
+- 780 CLOSED [jyviko] app: the macOS save chooser panics when AppKit returns no NSSavePanel
+- 778 CLOSED [jyviko] mcp: screenshot_takes_a_camera_orientation is flaky on lavapipe in CI (two pictures of one camera differ)
+- 777 OPEN [jyviko] Tet mesher: the exact-geometry snap lowers the worst dihedral angle by 10° and more on curved parts
+- 776 CLOSED [jyviko] lbm-gpu: Smagorinsky Couette GPU-vs-CPU density bound fails on Apple Metal
+- 775 CLOSED [jyviko] solver: contact gap normalisation counts uncontacted secondary faces
+- 751 CLOSED [cguentherTUChemnitz] nix flake build as in solidcraft
+- 734 OPEN [flexcut] Proposal: engineer-facing technical documentation as part of feature acceptance
+- 733 CLOSED [jyviko] solve.fluid: final_max_speed is reported in m/s next to max_speed in display units
+- 732 CLOSED [dudedagger42] Fluid: walls where the surface is (interpolated bounce-back) for curved obstacles
+- 712 OPEN [bluecmd] GPU: user-selectable backend (Vulkan default on Linux/Windows, Metal on macOS; others 'coming soon')
+- 707 OPEN [flexcut] Proposal: NAFEMS Test 51 and FV5 modal oracle benchmarks
+- 702 CLOSED [bluecmd] Claim bot: PR comment on a fork pull request fails with HTTP 403 (#692)
+- 701 OPEN [bluecmd] 0.7.5: reproducible heat-exchanger tutorials and release videos
+- 700 OPEN [bluecmd] 0.7.5: specify and verify coupled air/coolant heat-exchanger domains
+- 699 OPEN [bluecmd] 0.7.5: split GPU population buffers beyond the per-buffer cell limit
+- 698 CLOSED [bluecmd] 0.7.5: GPU fan curves and porous resistance zones
+- 697 OPEN [bluecmd] 0.7.5: heat-exchanger and electronics-cooling release acceptance
+- 696 OPEN [bluecmd] Epic: explicit dynamics for beams, shells and 2D structural elements
+- 695 CLOSED [bluecmd] Nonlinear mechanics: finite-rotation reference-point couplings
+- 694 OPEN [bluecmd] Linear buckling: initial-stress stiffness for beams, shells and trusses
+- 693 CLOSED [smathles] [Feature Request] Animations should update contour colours across steps
+- 691 CLOSED [praksharma] Bug: beam.solidcraft: invalid input: not a readable design: this design was saved by a newer SolidCraft (
+- 690 CLOSED [Tyler-Chiriboga] geometry.partition refuses a body with a revolved ring groove for planes parallel to the groove's axis (kernel nudge), though SolidCraft cuts the same half cleanly
+- 689 CLOSED [Tyler-Chiriboga] mesh.tet.generate rejects a SolidCraft body with "open edge" along a 1e-5 mm seam that a SolidCraft boolean retry left; it meshes with `weld: 1e-5`
+- 688 OPEN [mrwsl] Topology optimisation (M22): minimum compliance with SIMP, checked against published optima
+- 686 CLOSED [mrwsl] TetComplex: a checked `try_move` in place of `move_is_valid` and `move_point`
+- 685 CLOSED [mrwsl] Tet validity gate: a per-edge winding check
+- 684 OPEN [mrwsl] Tet mesher: an exact swept-face check in place of the 30° boundary turn bound
+- 683 CLOSED [jyviko] Desktop: file dialogs block the UI thread, so Wayland compositors flag FieldCraft as not responding
+- 680 CLOSED [jerryli4426-hub] Sketching constrains explosion while editing nonconstrained dimension
+- 675 CLOSED [jyviko] Thermal LBM: a held wall touching a held inlet over-reports its heat (~2× in a heated channel), CPU and GPU
+- 674 CLOSED [Tyler-Chiriboga] Tet mesh: boundary nodes added by refinement stay on the tessellation's facets, so curved faces never get closer than the chordal tolerance
+- 673 CLOSED [jyviko] Conducting solids: thermal contact resistance between touching bodies (pastes, pads)
+- 672 CLOSED [jyviko] Conducting solids: a temperature limit per component, and a pass/fail report
+- 671 CLOSED [jyviko] Tet mesher: two tetrahedra joined to the mesh by one edge on rounded-box (Linux x86_64), and the gate passes it
+- 669 CLOSED [Tyler-Chiriboga] Can't open designs from SolidCraft 0.18.3 (format 29): develop reads up to 28
+- 666 CLOSED [mrwsl] Tet mesher: the quality stage can fold a mesh over itself and pass it, and a Steiner point below 2^-120 refuses a surface
+- 665 CLOSED [bluecmd] Lattice Boltzmann GPU backend: Smagorinsky subgrid closure (LES)
+- 664 OPEN [bluecmd] Lattice Boltzmann: Smagorinsky subgrid closure (LES) on the CPU
+- 663 CLOSED [dudedagger42] lbm: a turbulence model for fan and duct flows (Smagorinsky LES with Van Driest wall damping)
+- 660 OPEN [agalakhov] Electromagnetic field and particle beam solver
+- 655 CLOSED [Tyler-Chiriboga] Can't open designs from SolidCraft 0.17.0 (format 28): the pinned SolidCraft 0.16.2 reads up to 27
+- 654 CLOSED [Tyler-Chiriboga] Diagnostics for solver failures that aren't panics, and for headless runs in throwaway environments
+- 653 OPEN [Tyler-Chiriboga] Checkpoint and resume long solves: explicit, nonlinear and transient heat (CPU fluid done in #725)
+- 650 CLOSED [bluecmd] Fluid solves: the 2 GB result-frame cap can't be raised, and the error says to raise it
+- 648 CLOSED [bluecmd] File format v4: preferred solve settings (backend) in the project
+- 647 CLOSED [bluecmd] File format v4: optionally embed the geometry in the package
+- 646 CLOSED [bluecmd] File format v4: animation / render settings stored in the file
+- 645 CLOSED [bluecmd] File format v4: saved result views (camera and result display) in `view`
+- 644 CLOSED [bluecmd] File format v4: keep solved results in the file
+- 643 OPEN [Tyler-Chiriboga] CPU fluid solver stops scaling at ~4 threads (flow-past: 1.5× at 4, slower at 64)
+- 642 OPEN [bluecmd] Example: a blower-cooled 2-slot graphics card (conjugate heat transfer)
+- 640 CLOSED [Tyler-Chiriboga] GPU fluid solve on a GL adapter: raw validation error (19 storage buffers per compute stage, GL allows 16)
+- 636 CLOSED [bluecmd] GB10: the 26th GPU device in one process is lost (lbm-gpu suite, long sessions)
+- 632 CLOSED [bluecmd] First window: keep the restored or cascaded position inside the work area (second monitor, 125 % cascade)
+- 631 OPEN [bluecmd] Conjugate heat transfer: accuracy at curved conducting interfaces (staircase)
+- 629 CLOSED [jyviko] Thermal LBM: local wall heat flux depends on τ_T (BGK thermal lattice); automatic time step leaves it ~8 % off
+- 623 OPEN [jyviko] Oracle: electronics-cooling validation cases (de Vahl Davis cavity, heated block in a channel, heat sink)
+- 617 OPEN [jyviko] SolidCraft 0.16 renames split and blend faces: keep old models' references working
+- 614 CLOSED [bluecmd] lbm-gpu tests hang on the GB10 when run in parallel (one at a time they pass)
+- 612 OPEN [jyviko] Node relax amplifies a 1-ulp input change into node moves of up to 2 mm
+- 610 CLOSED [jyviko] A legend taller than the viewport is cut off, hiding Max/Min
+- 606 OPEN [gerard77777] Importing of more file types
+- 605 CLOSED [gerard77777] Solidcraft too new for Fieldcraft
+- 604 OPEN [VivekVarkal] Support other open-source FEA solvers inside FieldCraft
+- 601 CLOSED [bluecmd] At 150 % scaling the first window is taller than the screen's work area, so its bottom edge is hidden
+- 599 CLOSED [jyviko] Pressure outlet: a wake reaching it distorts the last layer (Zou–He); ABB is unstable with backflow
+- 594 OPEN [jyviko] Research: Eulerian solids on the lattice (reference map technique) and LBRMT coupling
+- 592 CLOSED [jyviko] Flow solver: steady-state detection and a stop rule
+- 591 CLOSED [jyviko] Fans and vents in the flow solver: pressure–flow curve and porous resistance
+- 590 CLOSED [jyviko] Flow results: wrong max speed, solve time, frame label and seed count
+- 588 CLOSED [bluecmd] Windows DX12: every GPU fluid solve recompiles its pipelines (~9 s fixed cost per solve)
+- 582 CLOSED [jyviko] Units: inventory of every dimensional input and output (#579 step 1)
+- 579 CLOSED [jyviko] Units: store every quantity in SI, scale only at the boundaries
+- 574 CLOSED [bluecmd] solve.probe: report principal stresses at nodes
+- 572 CLOSED [Tyler-Chiriboga] Can't open designs from SolidCraft 0.15.0: the pinned SolidCraft reads format 21, 0.15.0 writes 26
+- 562 CLOSED [bluecmd] GPU lattice Boltzmann: in-place (AA-pattern) streaming, 1.5× on large grids and one population buffer less
+- 561 CLOSED [bluecmd] Windows: ship dxcompiler.dll so DX12 compiles shaders with DXC (2× GPU solver throughput, pipelines in 0.5 s instead of 8.5 s)
+- 559 CLOSED [bluecmd] At the minimum window size the selection strip covers the results legend's heading
+- 557 CLOSED [bluecmd] A collision operator that stays stable at τ⁺ near ½: bluff-body flows above Re ≈ 100 blow up with TRT on gallery-sized grids
+- 556 CLOSED [bluecmd] Hex mesh quality and a datum cut come out different on Windows: four tests fail on develop that pass on Linux
+- 555 CLOSED [bluecmd] Golden decks and the signed SHA256SUMS get CRLF on a Windows checkout (core.autocrlf), failing the LS-DYNA and Nastran golden tests
+- 554 CLOSED [bluecmd] Bug report drafts keep the user's home folder on Windows: without_home misses the JSON-escaped path
+- 552 CLOSED [bluecmd] Opening a sample freezes the window (≥12 s "Not Responding", no progress); keep heavy work off the UI thread by construction
+- 547 CLOSED [jyviko] Tet scaled Jacobian disagrees with the dihedral range
+- 546 CLOSED [jyviko] Absorbed faces break mesh.plan and mesh.hex.generate
+- 545 CLOSED [jyviko] Long mesh/geometry commands freeze the window: run them as jobs
+- 536 OPEN [jyviko] octree: padding and pillow layers are crushed where the core is a fraction of a cell from a planar face
+- 529 CLOSED [bluecmd] GPU backend for the lattice Boltzmann solver (wgpu compute, CPU reference as oracle)
+- 520 OPEN [naturalmechanics] EM field modelling (conformal antennas, propagation paths) and scripting (Python, time-dependent cases, drone aero)
+- 512 CLOSED [jyviko] Hex sweep: a node column stays on the old seam of a merged hole (O-grid ring start)
+- 508 CLOSED [jyviko] Virtual topology: split a face along a curve
+- 507 CLOSED [jyviko] Virtual topology: geometry.stitch (merge tessellation vertices/edges across gaps under a tolerance)
+- 506 CLOSED [jyviko] Virtual topology: geometry.face.absorb (absorb tiny/sliver faces into a neighbour)
+- 505 CLOSED [jyviko] Virtual topology: geometry.faces.merge (merge adjacent faces into one meshing face)
+- 494 CLOSED [jyviko] Pi 5 Base: inner fillet face F3:inner:F2:blend:F1:+y|F1:-x gets no element-face tags from mesh.plan.apply
+- 491 CLOSED [jyviko] Pi 5 Base: small kinks in the bottom rows at the +x corners
+- 490 CLOSED [jyviko] projection mesher: accept fixed boundary nodes on a face (reuse a meshed submesh)
+- 489 CLOSED [jyviko] Projection smoother: min SJ not monotone in iterations; keep the best state (Pi 5 Base 0.546 → 0.657 at 50 iterations)
+- 482 CLOSED [jyviko] Agent skills: test the meshing skill on the corpus parts and samples
+- 481 OPEN [jyviko] Agent skill: fieldcraft-modelling
+- 480 OPEN [jyviko] MCP: serve the agent skills as MCP prompts
+- 479 CLOSED [jyviko] Headless snapshot: one scene builder shared by engine and ui-egui
+- 478 CLOSED [jyviko] Headless snapshot: the app's ui.render draws on the GPU
+- 477 CLOSED [jyviko] Headless snapshot: prove the window draws byte-identically after the pipeline move
+- 476 CLOSED [jyviko] Headless snapshot: CI proves the lavapipe GPU path draws (FIELDCRAFT_REQUIRE_GPU=1)
+- 475 CLOSED [jyviko] Base corner: allow a wedge column where one node must absorb the corner
+- 474 CLOSED [jyviko] Base corner: mesh one good corner and pattern it to the others
+- 473 CLOSED [jyviko] Base corner: mesh half with the good corners and mirror it
+- 472 CLOSED [jyviko] Base corner: parity — change the division count by one on the edges into the bad corner
+- 471 CLOSED [jyviko] mesh.node.relax: relax by CAD face (and its params doc lists elements/set that it rejects)
+- 469 CLOSED [jyviko] mesh.plan: enclosure base corner — split the layout by height so the walls meet the boss ring square (Base SJ ≥ 0.6)
+- 467 CLOSED [jyviko] Headless screenshot camera: aim at a target (body centre of mass, bounding-box centre, or a point)
+- 455 CLOSED [jyviko] mesh.plan on the crank: frame cuts land on the pocket's faces, and tangent root arcs block the projection layout
+- 449 CLOSED [jyviko] Typed form fields: the raw JSON fields left after #169
+- 444 CLOSED [jyviko] mesh.hex.generate sweep refuses the crank arm profile: "linking face has no top side"
+- 439 CLOSED [jyviko] Mesh prep: hex-tet transitions and decomposition proposals
+- 438 OPEN [jyviko] Mesh prep: quality repair (smooth, swap, collapse, remesh region)
+- 437 CLOSED [jyviko] Mesh prep: quality markers (tag and locate elements below thresholds)
+- 436 OPEN [jyviko] Mesh prep: editable surface mesh as a stage
+- 435 CLOSED [jyviko] Mesh prep: local size field shared by the meshers
+- 434 CLOSED [jyviko] Mesh prep: face grouping (virtual topology for meshing)
+- 433 CLOSED [jyviko] Mesh prep: defeaturing (small holes, fillets, chamfers, bosses)
+- 432 CLOSED [jyviko] Mesh prep: geometry cleanup (stitch gaps, merge/split faces, absorb tiny faces)
+- 431 CLOSED [jyviko] Mesh prep: geometry check (short edges, slivers, small faces, near-coincident faces)
+- 427 CLOSED [jyviko] mesh.cells: crank cells cut at x = 130 have an open boundary where the cut meets the Sym face
+- 422 CLOSED [jyviko] Headless snapshot from the CLI: GPU offscreen with the viewport's pipeline, software GPU in CI, CPU last tier
+- 418 CLOSED [jyviko] mesh.hex.project: edge ratio > 10 in the cup at size 1 (70 with handle, 172 without); plain cup min SJ 0.444 at size 1
+- 411 OPEN [jyviko] Epic: solve big jobs on a cloud GPU (user's Lambda API key, CUDA solvers)
+- 409 OPEN [jyviko] GPU (wgpu compute) for the data-parallel steps of projection blocking and relaxation
+- 402 CLOSED [jyviko] Epic: provenance-driven hex meshing — the SolidCraft feature graph is the block plan
+- 400 CLOSED [jyviko] Hex extrude up to a surface
+- 399 CLOSED [jyviko] Projection blocking mesher: carve a block grid, butterfly/O-grid templates, project onto the B-rep, elliptic smoothing
+- 398 CLOSED [jyviko] Node relaxation: relax spikes inside a sphere of influence, surface nodes sliding on the geometry (UV)
+- 397 CLOSED [jyviko] mesh.cells common sweep: near-coincident levels or imprints give near-zero-thickness hex (edge ratio 3e5)
+- 396 CLOSED [jyviko] mesh.cells: tied interfaces inside one body come with no reason
+- 389 CLOSED [jyviko] Heat solve on a mixed hex8/tet4 model with partition ties doesn't conserve energy (21.9 W imbalance on 8 W)
+- 388 CLOSED [jyviko] Partition: a cell made of disconnected pieces stays one body with several shells
+- 385 CLOSED [jyviko] Deleting a partition leaves its cells' meshes in the model (orphan elements, doubled volume)
+- 384 CLOSED [jyviko] Partition on a plane coincident with an existing face leaves µm sliver faces; meshing then fails with open edges
+- 374 CLOSED [jyviko] Meshing fails on designs whose persistent face names exceed 256 characters
+- 371 CLOSED [jyviko] Follow-ups left from the forms/mesh bundle (#370)
+- 367 CLOSED [jyviko] Control channel / MCP: a solve longer than 60 s answers "timeout" though it keeps running
+- 366 CLOSED [jyviko] Browser: Interactions shows 0 with ties defined
+- 365 CLOSED [jyviko] Hiding or isolating a body leaves its mesh and results drawn
+- 364 CLOSED [jyviko] Opening a design loses features inside a closed hollow body (internal void shell)
+- 362 CLOSED [jyviko] Heat results: report the heat flow through each convection and flux load
+- 361 CLOSED [jyviko] Browser: right-click opens a menu for one item while another stays highlighted
+- 360 CLOSED [jyviko] Context panel stacks stale cards; the new form or selection lands below old ones
+- 359 CLOSED [jyviko] Journal bar: delete steps look identical to create steps; tooltip shows raw JSON
+- 358 CLOSED [jyviko] Heat transfer across ties (bonded multi-body thermal models)
+- 357 CLOSED [jyviko] Mesher run from a form: no progress or result summary, OK stays enabled, ui.inspect busy is null
+- 356 CLOSED [jyviko] Browser asks for a load (Add load…, Results ⚠) on a displacement-driven model that Check Model calls ready
+- 355 CLOSED [jyviko] Thermal BCs and loads are drawn as tiny dots; a temperature BC looks like a clamp in the browser
+- 354 CLOSED [jyviko] Prescribed displacement is drawn with the same fixed-support symbol as a clamp
+- 353 CLOSED [jyviko] Form checkboxes show unchecked when their key is unset, even if the default is on (Improve quality)
+- 352 CLOSED [jyviko] Browser: a seed can't be selected, edited or deleted
+- 351 CLOSED [jyviko] Reference Point can only be placed by typing coordinates (no pick, no centre of a hole)
+- 350 CLOSED [jyviko] Rigid Wall is 'coming soon' in Interactions, but rigid walls already exist inside the explicit step form
+- 349 CLOSED [jyviko] Partitioned bodies get unreadable names: Bracket (1) (1)' (1), Bracket (1) (1)''' (1) …
+- 348 CLOSED [jyviko] Mirror Mesh and Mesh Block are hidden under Edit › Element
+- 347 CLOSED [jyviko] Datum and Partition forms: no live preview, Name has no default
+- 346 CLOSED [jyviko] Vertices can't be picked, so Datum Point 'Mesh vertex' can only be filled by guessing a name
+- 345 CLOSED [jyviko] Bodies panel shows only area and raw bbox floats; body names are cut off
+- 344 CLOSED [jyviko] Partitioned Mesh form: 30 unidentifiable cell names, no viewport pick or highlight, methods typed as JSON
+- 343 CLOSED [jyviko] Remeshing starts from defaults, not the current mesh: tet10 silently becomes tet4
+- 342 CLOSED [jyviko] Mesh stays 'Done' after its seeds change: no out-of-date state
+- 341 CLOSED [jyviko] Seed Edges form does not switch the selection filter to Edges
+- 340 CLOSED [jyviko] Form fields with JSON input show no hint of the expected format (Load path, Output, Degrees of freedom)
+- 339 CLOSED [jyviko] Load form: Force X/Y/Z fields are too narrow and clip values (-1000 shows as -100)
+- 338 CLOSED [jyviko] Viewport: a selected geometry edge is invisible while the mesh is shown
+- 337 CLOSED [jyviko] Use selection in the Load/BC form creates a set immediately; Cancel leaves an orphan Set-1
+- 336 CLOSED [jyviko] Selecting a set in the browser does not highlight it in the viewport
+- 335 CLOSED [jyviko] Browser property panel shows definitions as raw JSON, without units
+- 334 CLOSED [jyviko] Document tab shows "Untitled" for an opened sample
+- 333 CLOSED [jyviko] Status bar messages use command labels: "Deformed Shape done", "Cancelled: Solving"
+- 332 CLOSED [jyviko] Changing the contour field turns the deformed shape off
+- 331 CLOSED [jyviko] Explicit energies plot has no axes, units or current-frame marker
+- 330 CLOSED [jyviko] Legend names the max/min node but the viewport doesn't mark it
+- 329 CLOSED [jyviko] Probe readout: round-off noise, no units, label clipped at the viewport edge
+- 328 CLOSED [jyviko] Reaction sums: result only in the status bar, with round-off noise and no units
+- 327 CLOSED [jyviko] Load and BC symbols cover result contours; load arrows drawn on mode shapes
+- 326 CLOSED [jyviko] Auto deformation scale magnifies large-strain results: rubber seal drawn crushed ×3.3
+- 325 CLOSED [jyviko] Results panel shows "× 0.00000000" as the deformation scale when Deformed is off
+- 324 CLOSED [jyviko] A refused or cancelled solve leaves the window in an empty Results workspace
+- 323 CLOSED [jyviko] Solve on an incomplete model: the reason is only a truncated status-bar line
+- 322 CLOSED [jyviko] Solve progress shows only "Solving…": no step, increment, time or elapsed
+- 321 CLOSED [jyviko] Results legend shows no units (stress, displacement, temperature, mode shapes)
+- 320 CLOSED [jyviko] Definition names reject spaces with a terse error
+- 319 CLOSED [jyviko] Results: legends and solve summaries have no units, raw numbers
+- 318 CLOSED [jyviko] Adding a new step marks unrelated solved steps stale
+- 317 CLOSED [jyviko] Hiding the mesh hides the results contour too
+- 316 CLOSED [jyviko] Commands silently ignore unknown parameters (results.contour {deformed, scale})
+- 315 CLOSED [jyviko] Browser: status check marks on the left, in one aligned column
+- 311 CLOSED [jyviko] Tet improvement: insertions crowd one vertex when a tetrahedron stays below the target
+- 305 CLOSED [jyviko] Web: usage analytics key for the Pages build
+- 303 CLOSED [jyviko] heated-bracket sample takes about 60 s to open (docs say 8 s)
+- 302 CLOSED [jyviko] Viewport: translucent fill for datum planes
+- 300 CLOSED [jyviko] Help › Crash Reports: list, report and delete the saved crash reports in the app
+- 299 CLOSED [jyviko] Crash reports: native crash details on Windows and the startup step
+- 297 CLOSED [jyviko] Automatic profile blocking: map and sweep an extruded part with no user partitions (only a symmetry plane)
+- 295 CLOSED [jyviko] Datum planes are drawn far larger than the part, and Home/Fit frames them
+- 294 CLOSED [jyviko] Samples without a gallery capture show a lettered tile on the Start card
+- 291 CLOSED [jyviko] Suppress datums and partitions (keep the definition, leave it out of the model)
+- 290 CLOSED [jyviko] Rename any definition from the browser, updating every reference
+- 288 CLOSED [jyviko] mesh.cells: match divisions across partition cuts automatically (no hand seeds)
+- 286 CLOSED [jyviko] README and examples images still show the old shaded symbol cones
+- 285 CLOSED [jyviko] ui.render sizes setup symbols in image pixels, the desktop in points (half size on HiDPI)
+- 283 CLOSED [jyviko] geometry.partition: a kernel split failure is reported as "the plane does not divide" (crank half y>0 at x ≥ 110)
+- 282 CLOSED [jyviko] Perspective view: hidden mesh edges show through the faces in front
+- 274 CLOSED [jyviko] Show setup progress on the browser tree itself; remove the separate SETUP card
+- 273 CLOSED [jyviko] Orthographic view: scroll-zoom barely zooms (camera distance unchanged) and mostly moves the view
+- 270 CLOSED [jyviko] Structured Hex menu lists the same command several times (Generate Hex Mesh twice, Block Hex and Mesh Cells)
+- 269 CLOSED [jyviko] Browser right-click menu (edit, rename, hide, delete), per-item visibility, datum axis icon, datum point
+- 268 CLOSED [jyviko] Setup checklist: once hidden, it can only come back from the display-style menu
+- 267 CLOSED [jyviko] Meshing a body that already has a mesh stacks a second mesh on top; replace it, with a confirmation
+- 266 CLOSED [jyviko] Automation and test runs autosave into the user's recovery folder (22 stale entries)
+- 263 CLOSED [jyviko] Viewport: the 'Symbols sampled' note runs under the view toolbar
+- 262 CLOSED [jyviko] Navigation: orbit about the point under the cursor, and take SolidCraft's navigation settings
+- 261 CLOSED [jyviko] Boundary-condition symbols: wireframe glyphs, sized in screen space, per constrained DOF
+- 260 CLOSED [jyviko] Zoomed in, element edges look disjoint: wire lines don't meet the shaded faces (crack or display mismatch?)
+- 258 OPEN [jyviko] File format fieldcraft/2: assemblies, versioned binary tables, backward compatibility (after 0.5.8)
+- 257 CLOSED [jyviko] Edge seeds: a bias on one edge of a mapped face is not carried to the opposite edge
+- 255 CLOSED [jyviko] EngineError::Param carries free-text problems; reuse schema::ProblemKind
+- 253 CLOSED [jyviko] Form problems: schema Problem should carry its field and a structured kind
+- 248 CLOSED [jyviko] Release app exited once without a panic message while capturing the solved crank-mirror
+- 247 CLOSED [jyviko] crank-mirror sample: worst element (scaled Jacobian 0.009) and a 151 MPa peak the whole crank doesn't have
+- 245 CLOSED [jyviko] Start card shows 4 of the 9 samples with no visible way to reach the rest
+- 242 CLOSED [jyviko] Symmetry about an inclined plane (normal not along X, Y or Z)
+- 238 CLOSED [jyviko] Opt-in anonymous usage analytics with PostHog Cloud
+- 237 CLOSED [jyviko] ui.capture panics: CPU viewport texture larger than egui's 2048 limit
+- 236 OPEN [jyviko] Epic: analyst-grade mesh preparation pipeline (check, clean, defeature, group faces, size, repair)
+- 235 OPEN [jyviko] Agent skills: meshing strategy and modelling decisions (shipped as skills, not a guide)
+- 234 CLOSED [jyviko] Node tools: merge coincident nodes, find duplicates and free edges, renumber nodes and elements
+- 233 CLOSED [jyviko] Opening a second sample keeps the previous sample's camera instead of fitting the view
+- 231 CLOSED [jyviko] In-app updates: check for a new release, download, verify and install it; reinstall the current version
+- 230 CLOSED [jyviko] Edge seeds: pick a design edge and set its node count or size, with bias
+- 229 CLOSED [jyviko] Partitions: split a part into cells inside FieldCraft, mesh cell by cell, mirror a meshed half
+- 227 CLOSED [jyviko] Upgrade the SolidCraft pin (206 commits behind) before the next release
+- 224 OPEN [jyviko] UI/UX soundness pass
+- 223 CLOSED [jyviko] After solving the crank-arm sample the part is half off-screen
+- 222 CLOSED [jyviko] Light theme: empty text fields are invisible
+- 221 CLOSED [jyviko] Form fields have no explanation, units are missing without a unit system, vectors have no X/Y/Z
+- 220 CLOSED [jyviko] Commands, Solve and results tools are available whatever the model lacks: no prerequisites in CommandSpec
+- 219 CLOSED [jyviko] Typed text and focus carry over into the next form (Plasticity shows a Young's modulus as yield stress)
+- 218 CLOSED [jyviko] Form errors name JSON keys, and OK stays enabled with required fields empty
+- 217 CLOSED [jyviko] Check Model and Step Table print raw JSON into the status bar
+- 216 CLOSED [jyviko] Truncated labels: form labels, command-line placeholder, status bar
+- 215 CLOSED [jyviko] Reference fields: 'no material yet' is a free-text box; a single candidate is not preselected
+- 214 CLOSED [jyviko] After 'Start a new model with this design', Save overwrites the previous model's file
+- 212 CLOSED [jyviko] Coordinate nested dissection fills twice as much as needed on thin curved walls
+- 211 CLOSED [jyviko] Contact ENGAGED_BAND makes the tangent inconsistent for the rest of the step: Newton converges linearly
+- 207 CLOSED [jyviko] Results view: hover highlight paints a pink face over the contours
+- 206 CLOSED [jyviko] Viewport: 'Symbols sampled' note runs under the navigation bar
+- 205 CLOSED [jyviko] results.frame of a nonlinear static step shows final-state contours on every frame
+- 204 CLOSED [jyviko] Nonlinear static frames keep no reactions: no force-travel curve
+- 203 CLOSED [jyviko] Contact pressure and normal force skewed at nodes where a contact surface turns a corner
+- 202 CLOSED [jyviko] Typing with no focused field opens command search and swallows the text
+- 201 CLOSED [jyviko] Canvas ignores very short clicks (press and release within ~1 ms)
+- 200 CLOSED [jyviko] Web: an unknown ?sample= name loads nothing and only shows a small status-bar message
+- 198 CLOSED [jyviko] Sweep: a G1 (180°) junction in the cross-section gives near-degenerate hex
+- 197 CLOSED [jyviko] Hex20 extrude fails the validity gate at some sizes where hex8 passes
+- 193 CLOSED [jyviko] Viewport draws no flow results (and hides the part) after a fluid solve
+- 191 CLOSED [jyviko] results.contour: let the user clamp the legend range (a singular peak hides the stress field)
+- 190 CLOSED [jyviko] Octree all-hex fails on a crank arm at size 4 and 3; size 2.5 leaves a min scaled Jacobian of 7.7e-5
+- 189 CLOSED [jyviko] Cattaneo–Mindlin partial slip benchmark
+- 188 CLOSED [jyviko] Contact on quadratic faces (hex20, tet10)
+- 187 CLOSED [jyviko] Amplitudes and multiple steps in nonlinear analysis
+- 186 CLOSED [jyviko] Contact in 2D models (edge-based mortar for plane strain and axisymmetric)
+- 185 OPEN [jyviko] Contact performance and increment control for deep folding (bellows)
+- 182 OPEN [jyviko] Flagship example: rubber bellows boot seal with self-contact
+- 176 CLOSED [jyviko] LdltFactor::solve duplicates the Cholesky solve kernel
+- 175 CLOSED [jyviko] Buckling preload: share the static solver core instead of cloning the model
+- 174 CLOSED [jyviko] Buckling results: a dedicated result type instead of frequency results with a buckling part
+- 169 CLOSED [jyviko] Typed form fields for label lists, point lists, multi-choice and number-or-auto
+- 167 CLOSED [jyviko] README examples gallery
+- 166 CLOSED [jyviko] Examples gallery: hex meshing of a complex part, cells to stress
+- 165 CLOSED [jyviko] Examples gallery: thermal stress of a heated bracket
+- 164 CLOSED [jyviko] Examples gallery: flow around a part (LBM CFD)
+- 163 CLOSED [jyviko] Examples gallery: rubber seal compression (nonlinear hyperelastic)
+- 162 CLOSED [jyviko] Examples gallery: drop test (explicit + contact)
+- 161 OPEN [jyviko] Implicit contact and friction (M7)
+- 160 CLOSED [jyviko] Map residual stress and temperature from a process simulation onto the part
+- 159 CLOSED [jyviko] Tait PVT material model (pressure- and temperature-dependent density)
+- 158 CLOSED [jyviko] Solidification / phase change in flow and heat transfer
+- 157 OPEN [jyviko] Thermal lattice Boltzmann and conjugate heat transfer with solids
+- 156 CLOSED [jyviko] Non-Newtonian viscosity: power-law, Carreau–Yasuda, Cross-WLF
+- 155 CLOSED [jyviko] Free-surface flow in the lattice Boltzmann solver (VOF / melt front)
+- 154 OPEN [jyviko] Injection moulding: filling, packing, cooling and warpage (epic)
+- 148 CLOSED [jyviko] macOS: fieldcraft-cli is not inside FieldCraft.app
+- 147 CLOSED [jyviko] Standard views crop the model (front view of a long beam)
+- 146 CLOSED [jyviko] Solver memory cap cannot be raised for larger models
+- 145 CLOSED [jyviko] Opening new geometry keeps the previous model's definitions
+- 144 CLOSED [jyviko] file.new: start an empty model
+- 143 CLOSED [jyviko] Samples: add the I-beam cantilever
+- 135 CLOSED [jyviko] Upgrade quick-xml (0.41 → 0.42)
+- 134 CLOSED [jyviko] Upgrade zip (3 → 9)
+- 125 CLOSED [jyviko] Linux .deb and .rpm packages in the release
+- 124 OPEN [jyviko] Snap package and Snap Store
+- 123 CLOSED [jyviko] Flatpak: publish a Flatpak repository on Pages
+- 122 CLOSED [jyviko] Build check for Linux arm64 and riscv64
+- 121 CLOSED [jyviko] Packaging lint: workflows, packaging scripts and desktop metadata
+- 120 CLOSED [jyviko] Dependabot: security and version updates for Cargo and GitHub Actions
+- 119 CLOSED [jyviko] Web app: FieldCraft in the browser (wasm) on GitHub Pages
+- 115 OPEN [jyviko] Tet meshes of SolidCraft parts differ between platforms (and some between runs)
+- 114 CLOSED [jyviko] Opening another design keeps the previous design's mesh
+- 113 CLOSED [jyviko] Mesh quality panel: histograms and the worst elements in the viewport
+- 112 CLOSED [jyviko] Command forms are a JSON text box: give them typed fields
+- 107 CLOSED [jyviko] No logger and no crash reports: warnings and panics leave no trace
+- 106 CLOSED [jyviko] Oracle: shell benchmarks still pending although shell elements exist
+- 105 CLOSED [jyviko] MCP probe tool has no `at` argument
+- 100 OPEN [jyviko] Test FieldCraft on Linux and Windows
+- 99 CLOSED [jyviko] Material library: cited data for common structural metals
+- 98 OPEN [jyviko] Read Abaqus input decks, keeping unknown keywords
+- 97 CLOSED [jyviko] Add NAFEMS linear-elastic benchmarks to the oracle
+- 96 CLOSED [jyviko] Linearised stresses along a path (ASME membrane and bending)
+- 95 CLOSED [jyviko] Path plots of a quantity along a line
+- 94 CLOSED [jyviko] XY plots of results against increment or time
+- 93 CLOSED [jyviko] Export the surface mesh to STL
+- 92 CLOSED [jyviko] Export probe and reaction results to CSV
+- 91 CLOSED [jyviko] Import Gmsh .msh 4.1 meshes
+- 90 CLOSED [jyviko] Export results to VTU for ParaView
+- 89 CLOSED [jyviko] Tet mesh quality: one validity criterion, refinement, sliver removal
+- 88 CLOSED [jyviko] Explicit solids: deformable contact and friction
+- 87 CLOSED [jyviko] Nonlinear stability: indefinite LDLᵀ, linear buckling, arc-length (M15c)
+- 85 OPEN [jyviko] Octree all-hex: concave transitions and up-front refinement depth
+- 84 OPEN [jyviko] Tet mesh improvement is slow on thin and detailed parts
+- 83 CLOSED [jyviko] Cook's membrane (finite strain) reference value
+- 82 CLOSED [jyviko] Incompatible-mode hex8 and quad4 in nonlinear steps
+- 81 CLOSED [jyviko] Kinematic hardening at finite strain
+- 80 CLOSED [jyviko] Setup symbols do not scale with zoom
+- 79 CLOSED [jyviko] Moments drawn as a plain arrow
+- 78 CLOSED [jyviko] Load arrows too small next to support symbols
+- 77 CLOSED [jyviko] Solving opens results already deformed
+- 76 CLOSED [jyviko] Fit view ignores the results legend
+- 75 CLOSED [jyviko] Status bar: view.fit: unknown command
+- 74 CLOSED [jyviko] A guided first run
+- 73 CLOSED [jyviko] Pick faces in the viewport to make sets, supports and loads
+- 72 OPEN [jyviko] Release builds: macOS app, Linux and Windows binaries from CI
+
+# Pull requests (open and merged)
+
+- 1774 OPEN ui: stale sets are marked in the tree and can be rebuilt from geometry (#1599)
+- 1773 OPEN model, engine: amplitudes given by their velocity or acceleration (#1309)
+- 1772 OPEN model, engine: mesh.line.generate replaces only sections it made (#1758)
+- 1771 OPEN gpu: a readback without memory for its staging buffer is an error (#1475)
+- 1770 OPEN ui, engine: an option with an automatic value does not make Run wait (#1759)
+- 1769 OPEN model, solver, engine: Rayleigh damping per material (#1309)
+- 1768 OPEN model, solver, engine: implicit dynamic steps save results at listed times (#1309)
+- 1767 OPEN solver, model: implicit dynamic steps take prescribed motions (#1309)
+- 1766 OPEN deps: repin SolidCraft to v0.72.0, which leaves wasmtime out (#1527, #1560)
+- 1765 OPEN mesh, engine: mesh.shell "method": "aligned", rows from every edge inwards (#1402)
+- 1764 OPEN mesh, engine: mesh.shell "method": "matched", all quadrilaterals without the split (#1399, #1403)
+- 1763 OPEN mesh, engine: mesh.shell "cleanup": fewer irregular vertices in quad shells (#1404)
+- 1762 OPEN engine: assembly.instance.pattern, linear and circular copies of a part instance (M7)
+- 1761 OPEN engine, model: model.material.calibrate, hyperelastic constants from test data (M17)
+- 1760 OPEN results.compare: the main outcomes of two solved steps side by side (M9)
+- 1757 OPEN decks, engine: round trips of generalized plane strain pressures through Abaqus decks (#1276)
+- 1756 OPEN mesh.smooth and mesh.untangle: the guarded smoother over a whole mesh (M6)
+- 1755 OPEN results.frequency_response: a node's response and its peaks' frequency and damping (M16)
+- 1754 OPEN Shell mesh: radial rings by the wide rim, even rows in the middle, as a further choice for round faces
+- 1753 OPEN results.display_group: show a part of the mesh alone (M9)
+- 1752 OPEN results.vectors: arrows of displacements, velocities, reactions and heat flux (M9)
+- 1751 OPEN results.isosurface: the part above or below a value, with its area and volume (M9)
+- 1750 OPEN results.spectrum: the frequency content of a history (M16)
+- 1749 OPEN Drop-downs send their option without quotes (fan direction, PSD interpolation, liquid front)
+- 1748 OPEN results.psd_response: a node's acceleration spectrum under a base PSD (M16)
+- 1747 OPEN results.safety_factor: the least factor against yield per section, against a required one (M9)
+- 1746 OPEN Mesh: straight strips on faces of revolution, and a choice of layout between wide and narrow rims
+- 1745 OPEN interaction.weld.seam: seam welds from a shell edge onto another sheet (M7)
+- 1744 OPEN solve.spectrum: response spectrum analysis by CQC and SRSS (M16)
+- 1743 OPEN Curved tri6 shells: the MITC6-a element (#888)
+- 1742 OPEN Curved quad8 shells: the MITC8 element (#888)
+- 1741 OPEN results.mode_participation: the modes that move the mass, ranked per direction (M16)
+- 1740 OPEN results.buckling_factors: the critical load factor and its reserve (M9)
+- 1739 OPEN results.energy_balance: the energy account of an explicit step over its run (M9)
+- 1738 OPEN results.difference: a nodal field of two results, subtracted node by node (M9)
+- 1737 OPEN interaction.weld: spot welds between two sheets (M7)
+- 1736 OPEN interaction.bolt: linear bolts through coaxial holes or between two bearing faces (M7)
+- 1735 OPEN decks: import Abaqus kinematic and distributing couplings (#1191)
+- 1734 OPEN geometry, engine, ui: the vacuum of a metal part from CAD, with ports in its openings (#1455 phase 2)
+- 1730 OPEN fem, solver: linear buckling of axisymmetric shells (#694)
+- 1729 OPEN fem, solver: axisymmetric shells with large rotations in nonlinear static steps (#1278)
+- 1728 OPEN lbm: absorbing layers next to inlets and outlets (CPU)
+- 1727 OPEN fv: absorbing layers next to open boundaries (CPU)
+- 1726 OPEN A mesh refinement dialogue: by point, edge or face, with growth rate and midside nodes (#1720)
+- 1719 OPEN mesh, engine, ui: mesh.flow, a wall layer and free quads for two-dimensional flow
+- 1718 OPEN fem, solver: contact on generalized plane strain sections with nonlinear geometry
+- 1717 OPEN fv, engine: slip walls and planes of symmetry on the CPU solver
+- 1716 OPEN fem, solver: follower pressure on generalized plane strain sections (#1282)
+- 1715 OPEN model.initial_field.map: prune removed nodes and preserve mapped initial fields across renumber and merge (#1714)
+- 1713 OPEN ui: a load's form offers an amplitude only when a step it acts in takes one (#1587)
+- 1712 OPEN engine, ui: long fatigue contours are calculated in the background (#1605)
+- 1711 OPEN ui, engine: a fluid run's summary, OpenFOAM jobs in the background, absorbing layer warnings (#1166)
+- 1710 OPEN mesh.node.relax relaxes shell meshes (#1598)
+- 1709 OPEN engine: study.run solves the model over an input's values and tabulates results (#841)
+- 1708 OPEN engine, ui: material temperature tables and a fluid step's turbulence reach their forms (#1166)
+- 1707 OPEN lbm, engine: health samples that warn or stop a fluid run (#908)
+- 1706 OPEN lbm, engine: an estimate can calibrate a fluid run (#913)
+- 1705 OPEN engine: a fluid solve's reply says what made the result (#916)
+- 1704 OPEN parallel, model, solver, engine: isolate progress context across shared Rayon pools (#1703)
+- 1702 OPEN geometry, engine: a printed part's build direction from its print face (#802)
+- 1701 OPEN lbm, engine: the error of averaged fluid quantities, and stopping on it (#915)
+- 1700 OPEN solve.static: support inertia relief for unrestrained and partly supported models (#1607)
+- 1699 OPEN results.free_body: cut-plane and mortar-tie section force and moment equilibrium (#1644)
+- 1698 OPEN results.convergence: automated mesh refinement, Richardson extrapolation and GCI (#1652)
+- 1697 OPEN assembly.instance.move: move and rotate assembly instances rigidly in place (#1649)
+- 1696 OPEN model.load_case.import: import SolidCraft motion.load_case exports as balanced static steps (#1651)
+- 1695 OPEN model.load.create: add angular acceleration to rotational inertia loads (#1607)
+- 1694 OPEN geometry.check, model.check: detect overlapping solid bodies and disconnected parts (#1516)
+- 1693 OPEN lbm, engine: heat balance over a time window and heat-exchanger summary
+- 1692 OPEN engine, render, ui: slices through finite-volume results
+- 1691 OPEN view.save: preserve category visibility and hidden items across restore, image save, and animation (#1521)
+- 1690 OPEN fem, model, decks: three-node axisymmetric shells
+- 1689 OPEN model.connector.import: import SolidCraft assembly joints as mechanical connectors (#1393)
+- 1688 OPEN results: the stress across the layers of a printed part, checked against an allowable (#802)
+- 1687 OPEN ui, engine: a lost graphics device saves the work and leaves a report (#1247)
+- 1686 OPEN engine, io: export fluid steps to VTK, and return streamline points (#1025)
+- 1685 OPEN mcp: notifications/cancelled stops a tool call (#1606)
+- 1684 OPEN solver: transient heat steps report temperatures outside their bounds (#1647)
+- 1683 OPEN fem, solver: geometrically exact beams in nonlinear static steps (#1308)
+- 1682 OPEN fem, solver: finite-rotation shells in nonlinear static steps (#1307)
+- 1681 OPEN Mesh: flanges, staggered holes and crossing bores get clean quad blocks
+- 1680 OPEN solve.fluid: validate Setup and report flow regime margins in estimate (#914)
+- 1679 OPEN solver: modal harmonic response to base excitation with per-mode damping (#1655)
+- 1678 OPEN model.amplitude.import_csv: import named tabular amplitudes from CSV and raise the point cap (#1643)
+- 1677 OPEN fem, solver: total Lagrangian trusses and small-displacement beams in nonlinear static steps (#1308)
+- 1676 OPEN geometry, engine: materials, sets and sections from the opened design (#1646)
+- 1675 OPEN mcp, cli, engine: screenshot options for the contour legend and for drawing without mesh lines (#935)
+- 1674 OPEN solver: thermal expansion of beams and shells in linear static steps, and a through-thickness difference (#1654)
+- 1673 OPEN model, solver, ui: offer the nonlinear step for contact only where it can solve (#982)
+- 1672 OPEN Mesh: plates with several holes and tubes with holes get straight quad rows
+- 1671 OPEN mesh.shell: the blocks round a hole's O-grid line up from edge to edge (#1666)
+- 1670 OPEN engine, ui: results.envelope, the worst value over load cases and the step that gives it (#1611)
+- 1669 OPEN engine, model, solver: drive a submodel's cut boundary from a solved global step (#1653)
+- 1668 OPEN solver: driven steps take TEM ports, a ring between two conductors
+- 1667 OPEN docs: research on structured quad shell meshing (block layouts, interval assignment, sweeping, transitions)
+- 1665 OPEN mesh: the field method's curve division never turns a triangle over against its face (#1663)
+- 1664 OPEN lbm: extend a CPU fluid checkpoint's run on resume, and keep the previous generation (#911, #910)
+- 1660 OPEN engine, ui: a pressure or traction picked in its own form chooses its shell side (#1357)
+- 1659 OPEN ui, model: find elements and nodes by number in the command search; Check Model shows the unsectioned elements
+- 1658 OPEN Open a design of a newer SolidCraft when everything in it was read
+- 1656 OPEN model, geometry, engine, ui: overlapping bodies and parts nothing holds (#1516)
+- 1648 OPEN ui, engine: allow assigning faces to fluid region boundaries (#1523)
+- 1642 OPEN Grid Static: bodies with no bond between them are bonded where their faces touch
+- 1641 MERGED mesh: imprinting never turns over a triangle of the edge it imprints (#1640)
+- 1639 OPEN mesh, engine: shell curvature sizing per principal direction (#1596)
+- 1638 OPEN mesh: a stepped ring's transition rows go where the size field asks, each within the growth rate (#1594)
+- 1637 OPEN mesh, engine: two field-method triangles left side by side are joined by moving a node (#1498)
+- 1636 OPEN solver: implicit dynamic steps continue from an earlier step or start displaced (#1309)
+- 1635 OPEN model, engine: mesh.shell.orient and mesh.shell.flip set which way shell normals point (#1357)
+- 1634 OPEN solver: implicit dynamic steps scale their loads by amplitudes (#1309)
+- 1633 OPEN ui: choose a shell side in the set form, see it as arrows in the view, and a load's check findings in its card (#1358)
+- 1632 OPEN engine, ui: select the mesh by its geometry: mesh.on_geometry, On geometry picks and Select Mesh on This (#1584)
+- 1631 OPEN solver: generalised-α integration of implicit dynamic steps (#1309)
+- 1630 OPEN engine: mesh.line.generate skips short curves, refuses chords as covers, starts covered rims at a mesh corner
+- 1629 OPEN model, engine: a set names the loaded side of its shells; model.check names a pressure's openings (#1357)
+- 1628 OPEN ui, model: unit overrides per quantity in Settings and Model › Units, typed units and a density check in forms (#1592)
+- 1627 OPEN mesh, engine: mesh.shell "project_corners" puts the nodes along each edge on the exact edge (#1526)
+- 1626 OPEN A growth rate per size control (#1595)
+- 1625 OPEN mesh.shell honours the size controls (#1593)
+- 1624 OPEN mesh.shell splits quads the shell element would refuse as warped; one shared warp rule; model.check flags them (#1597)
+- 1623 OPEN ui: the browser lists the definitions in setup order, as the Stages dock and the ribbon do (#1589)
+- 1622 OPEN engine, ui: the procedures are rows of the Steps drop-down, and a step's icon follows its procedure (#1586)
+- 1621 MERGED engine, ui: amplitudes sit on the Loads & BCs tab and in the browser with what they scale (#1587)
+- 1620 OPEN ui: with a section view on, picking follows what is drawn (#1591)
+- 1619 OPEN model, engine: a set of mesh labels whose mesh a remesh replaced is marked stale, and the check refuses it while used (#1599)
+- 1618 OPEN ui: OK on a load, boundary condition, section or coupling form ends the selection it took (#1590)
+- 1617 MERGED engine: mesh.node.relax refuses a shell mesh in plain words, naming its surface body (#1598)
+- 1616 MERGED engine, ui: a step reference to an existing step offers no Create Step button (#1588)
+- 1615 MERGED ui: a required table with no rows yet shows "+ Add", so a tabular amplitude's points can be entered (#1585)
+- 1614 OPEN model, engine, ui: loads, boundary conditions and sections target a picked region or several sets without a set of their own (#1583)
+- 1609 OPEN solver: linear axisymmetric magnetostatics and axial Maxwell-stress force
+- 1608 MERGED solver: the nonlinear test helper takes pattern's node graph
+- 1604 MERGED solver: linear statics of one sector of a cyclic part (#1248 step 2)
+- 1603 OPEN ci: run the remaining Linux build and check jobs on Blacksmith
+- 1602 OPEN deps: bump the cargo-compatible group across 1 directory with 7 updates
+- 1601 MERGED ci: bump actions/upload-pages-artifact from 5.0.0 to 5.0.1 in the actions group
+- 1579 MERGED io, geometry: import test gaps from #1052's review (#1087 points 1-3)
+- 1578 OPEN view: a body's mesh drawn as wireframe while the others stay shaded (#1177)
+- 1577 MERGED geometry: a face whose edges cross is refused, not tessellated with wrong measures (#1514)
+- 1576 MERGED ui, engine: a nonlinear step's load paths per load have a form field (#1167)
+- 1575 OPEN lbm-gpu: finite-difference gradients from the previous step's velocities, opt-in (#1572)
+- 1574 OPEN lbm-gpu: Spalart–Allmaras sub-step slots that follow what the chunk needed (#1571)
+- 1573 MERGED lbm-gpu: leave out the links that only pull across a periodic face (#1570)
+- 1569 MERGED mesh.shell: curve edges keep their curve id; weld's T-junction repair stops at the element cap (#1435)
+- 1568 MERGED lbm-gpu: pop the set-up error scopes innermost first on an early return (#1567)
+- 1566 OPEN mesh: the octree's certified repair keeps the elements it moves at the snap floor (#1175)
+- 1565 MERGED model: a pressure whose loaded side flips between neighbouring faces is a warning (#1357)
+- 1564 MERGED ui: the Section form starts on the kind its region fits, and search finds it by thickness (#1355)
+- 1563 OPEN mesh: a coarse round hole is an O-grid again, and a merged face leaves no seam in the hex mesh (#1504)
+- 1561 OPEN mesh: a sweep across one seamed side follows its section's centre (#1512)
+- 1558 MERGED lbm-gpu: measure Musker channel wall stress and sampling drift (#938)
+- 1557 OPEN mesh: walls meeting tangentially are one side of an extruded section, crank edge ratio within 10 (#1501)
+- 1556 OPEN mesh: a remesh split never presses a triangle flat onto a held edge (crank #1509, #1501)
+- 1555 MERGED solver: linear buckling of trusses and shells (#694)
+- 1552 MERGED Plastic strain per frame of a nonlinear step: probe, contour and VTU (#1305)
+- 1551 MERGED deps: repin SolidCraft to v0.67.1
+- 1550 OPEN model: rotate beams and orient them by rules (model.beam.rotate, model.beam.orient) (#1549)
+- 1548 OPEN mesh: mesh.line.generate on SolidCraft frame members, with their sections (#1543)
+- 1547 OPEN ui: the Line Mesh form picks a sketch and draws the curves it meshes (#1543)
+- 1546 OPEN mesh: mesh.line.generate on a body's edges, sharing the nodes of its mesh (#1543)
+- 1545 OPEN mesh: mesh.line.generate meshes sketch curves into beam and truss elements (#1543)
+- 1544 MERGED geometry: export every sketch curve, 2D and 3D, and evaluate points on curves (#1543 1/5)
+- 1541 MERGED Corpus bless on macOS in CI; the corpus blessed on macOS after the SolidCraft v0.65.0 repin
+- 1540 MERGED render, engine: extrude 3D beam section profiles in the viewport (#1537)
+- 1539 MERGED model, solver, decks, engine: per-element beam orientation (#1536)
+- 1538 MERGED engine, ui: mesh.member.array copies line elements along a vector (#1535)
+- 1534 MERGED ui: a pictured label's help is its description to a screen reader again
+- 1533 MERGED geometry: edge lengths along the exact curve (#1524)
+- 1531 MERGED docs: distinguish measured and fitted drag peaks in the Re 100 cylinder study (#939)
+- 1530 MERGED engine, ui: mesh.member.subdivide and mesh.member.extrude (#1529)
+- 1525 MERGED mesh, geometry, engine: second-order shell meshes (tri6, quad8), mid-side nodes optionally projected onto the surface and exact edges (#1354)
+- 1522 MERGED loads: a temperature field that varies over the model; NAFEMS LE11 active (#1074)
+- 1520 MERGED Grid solve in the app: its summary in the panel, a short form, pictures in the help
+- 1519 MERGED decks: read the writer's rate-independent *PLASTIC from Abaqus decks (#98)
+- 1515 MERGED release: 0.11.0
+- 1508 MERGED Heavy suite: skip surface bodies in the fcm corpus test; expect the new duplicate-check counts
+- 1507 MERGED deps: repin SolidCraft to v0.65.0
+- 1506 MERGED release: the .deb and the .rpm install the model files' MIME type
+- 1505 MERGED ui: fixes from the design system's review
+- 1503 MERGED Factor of safety: infinity on a path plot and in the legend
+- 1497 MERGED Frame mesh-only models without unused nodes in saved files (#1472)
+- 1496 MERGED mesh.member.create: a straight member keeps the coordinates its ends share
+- 1492 MERGED mesh, engine: fewer leftover triangles in field meshes, each counted by cause (#1486)
+- 1491 MERGED Factor of safety against yield on a static stress result (#1316)
+- 1490 MERGED mesh.member.create: a straight beam or rod member between two nodes (#1487)
+- 1489 MERGED Tet meshes on spline faces lie on the exact surface (refs #1346)
+- 1485 MERGED fcm, engine: a wall that stands on a face is not found to touch it
+- 1484 MERGED ui: the 3D mouse follows the orbit style: with Free orbit it rolls and turns over the poles
+- 1483 MERGED Replace mesh prompt fits the window with many meshed bodies (#1481)
+- 1482 MERGED Import notes in plain words: grouped, with whether to act (#1480)
+- 1477 OPEN docs: RFC 0005 SolidCraft and FieldCraft inside each other
+- 1469 MERGED mesh, engine: worst-element smoothing of quad4 shells on the surface (#1405)
+- 1468 MERGED mesh, engine: quad-dominant shells by the fast method, "allow_triangles": true (#1399)
+- 1467 MERGED mesh, mesh-gpu, engine: the shell's orientation and position fields on the GPU, opt-in per mesh.shell (#1463)
+- 1465 MERGED ui: the FieldCraft design system (components, icons, ribbon, dock, Study)
+- 1464 MERGED mesh, engine: field-aligned quad-dominant shell meshes from an Instant Meshes position field (#1401)
+- 1462 MERGED ci: release and heavy time limits fit the heavy suite and a cold macOS build
+- 1461 OPEN mesh: automatic 3D decomposition for fillets and rounds (#1265)
+- 1460 MERGED ui: a picked face or curve is the target of a load or boundary condition from anywhere
+- 1457 MERGED ui: folded side cards free their column; the results legend can be moved
+- 1456 MERGED mesh: automatic 3D decomposition for crossing and boolean bodies (#1265)
+- 1454 MERGED Grid Static: several bodies in one solve, held to each other by bonds
+- 1453 MERGED release: 0.10.1, the Flatpak fixed and shipped with the release
+- 1451 MERGED ui, model: frequencies in THz, GHz, MHz or kHz, and grid lines on the line plot
+- 1450 MERGED Release fixes: Windows build (windows crate) and Flatpak (SolidCraft package inputs)
+- 1449 MERGED model, engine: cyclic symmetry as one sector and its cut pairing (#1248 step 1)
+- 1448 MERGED ci: run the Pages build job on a Blacksmith 16-vCPU runner
+- 1447 MERGED ci: build the Pages web app without debug info
+- 1444 MERGED ci: give the Pages build job 120 minutes
+- 1443 MERGED model, solver, io, engine: a driven step's stored result, results.sparameters, results.port_modes, results.far_field (RFC 0001 phase 5 prerequisites)
+- 1442 MERGED web: the app builds again; the gate runs the wasm check again
+- 1441 MERGED Mesh selected CAD bodies together with conforming Tet4 interfaces
+- 1440 MERGED release: 0.10.0
+- 1438 MERGED corpus: curved-boss, a part that sweeps only from a curved face (#1267)
+- 1437 MERGED deps: serde_json 1.0.157 (RUSTSEC-2026-0649, -0650)
+- 1436 MERGED contributing: commit history rules
+- 1434 MERGED deps: bump base64 from 0.22.1 to 0.23.1
+- 1433 MERGED deps: bump windows-sys from 0.61.2 to 0.101.0
+- 1431 MERGED deps: bump sysinfo, zip, sha2 and futures-lite; hold rustls at 0.23.46
+- 1430 MERGED deps: repin SolidCraft to v0.57.0
+- 1429 MERGED io: format 7: every analysis kind's results in a Zarr store packed in the model file; models saved as .fc
+- 1428 MERGED fcm-step: the grid solve of one body without a session, which solve.static.grid now calls
+- 1427 MERGED fv-gpu: the device's pressure lines are trimmed to the links their bound needs
+- 1426 MERGED ci: the SolidCraft canary opens the repin PR when a newer release passes
+- 1425 OPEN Improve structured hex sweeps from corners to smooth caps (#1268)
+- 1424 MERGED Finite-volume flow in the app: monitor, results, replay, and a Results tab per analysis kind (#1376)
+- 1423 MERGED Improve structured hex cuts at thin rib roots (#1268)
+- 1422 MERGED io: results store layers: key-to-bytes store, Zarr v3 codecs, arrays, append (#1420)
+- 1421 OPEN feat(ui): multi-tab and multi-window architecture with drag-and-drop tear-off and docking
+- 1418 MERGED solver: parallelize, cache-tile, and symmetrize PSD modal superposition
+- 1416 MERGED explicit: stack-allocate contact clipping/positions and parallelize surface prep
+- 1414 MERGED solver: cache constant linear elastic stiffness CSR in nonlinear static
+- 1412 MERGED solver: parallelize Reduction::reduce and make Csr::mirror_lower O(nnz)
+- 1410 MERGED solver: accelerate Huygens surface locate with spatial grid and parallel locate/evaluate
+- 1407 MERGED mesh: a deterministic orientation (cross) field over a whole shell (#1400)
+- 1406 MERGED mesh, engine, testkit: warp, quad quality in the mesh.shell reply, a midsurface corpus and its baseline (#1397)
+- 1396 MERGED perf(solver): compute fill-reducing ordering on the post-tie eliminated graph (#1161)
+- 1395 MERGED perf(solver): parallelize sparse matrix assembly with fixed row ownership (#885)
+- 1394 MERGED perf(solver): compute symbolic Cholesky column counts in parallel (#884)
+- 1392 MERGED feat(explicit): implement explicit 3D structural shell elements (Tri3 and Quad4)
+- 1391 MERGED Preserve CAD member tags during hex relaxation
+- 1390 MERGED explicit, engine, fem, docs: add explicit 2-node structural beams (#696)
+- 1389 MERGED explicit, fem, engine, docs: support 2D axisymmetric continuum elements (#696)
+- 1388 MERGED deps: align gpu-allocator on windows 0.62.2 in Cargo.lock (#1375, #1349)
+- 1387 MERGED engine: retry test TempDir creation on AlreadyExists (#1249)
+- 1386 MERGED solver, io: check GPS edges/contacts per surface and frame reference_points (#1302)
+- 1384 MERGED mesh: drop super-triangle corners in planar triangulation (#1334)
+- 1383 MERGED docs: quad-dominant shell meshing study (refs #1353)
+- 1382 MERGED mesh, engine: all-quadrilateral shell meshes, mesh.shell "kind": "quad4" (#1267)
+- 1381 MERGED engine, ui: a grid solve's result kept as the step's and drawn on the body's surface
+- 1380 MERGED spacemouse, ui, engine: the deferred minor review comments of #1201
+- 1374 MERGED engine: solve.static.grid, the finite cell solver's command, with its form, docs and oracle cases
+- 1373 MERGED ci: the heavy tests run monthly, not on every pull request
+- 1372 MERGED fv-gpu: the transposed mass flux carries the walled corner cells' vertex-path weights
+- 1371 MERGED fv-gpu: the mass flux is the transpose of the face pressure, as on the CPU
+- 1369 MERGED docs: the FV solver and its GPU step
+- 1368 MERGED fv: the mass flux is the transpose of the face pressure
+- 1367 MERGED fix(decks): allow Abaqus REF NODE in wider node sets and verify T2D3 Rod3 order (#1171, #1291)
+- 1366 MERGED fix(fem, engine): bound curved Tet10 path location with Krawczyk/sagitta checks (#1090)
+- 1365 MERGED ui: refine body mesh rows and Clear Mesh reports (supersedes #1342)
+- 1364 MERGED fv-gpu S1, part 3: the finite-volume step on the GPU at 37 ns per cell-step on the GB10
+- 1362 MERGED fv: gradients at walled corner cells from their vertex neighbours
+- 1360 MERGED ui: a click on the ribbon's search field opens the search the next frame (#1359)
+- 1352 MERGED fv-gpu S1, part 2: the CPU reference at 1.1 µs·core, and the line-Chebyshev pressure solve
+- 1351 MERGED mesh, engine: shell meshing follow-ups from #1326's review
+- 1350 MERGED mesh, engine: all-quad meshes of curved faces in a conformal flattening (#1267)
+- 1348 MERGED fv-gpu S1, part 1: one compute-device registry; lines of cells and the line bound
+- 1345 MERGED fcm: a system whose factor does not fit is iterated on
+- 1343 MERGED Report missing partition cells in edge and vertex sets
+- 1340 MERGED ui: right click mouse situational awareness 
+- 1338 MERGED engine, ui: in-place History step editing with atomic journal replay
+- 1336 MERGED fv: the step fixed forward (sound in a stream, skewed cells), and the remaining S1 checks (#1325, part 2)
+- 1335 MERGED xtask: a nightly test tier for verification runs of an hour or more
+- 1332 MERGED library: add 8 cited ASME BPVC and API 5L steel grades
+- 1329 MERGED fv: the finite-volume solver core — topology, operators, fractional step (#1325, part 1)
+- 1328 MERGED Improve the worst elements in structured hex meshes (#1268)
+- 1327 MERGED solver, engine: section properties of a beam outline (model.section.compute), part of #1306
+- 1326 MERGED mesh, engine: shell meshes of surface bodies (mesh.shell), conforming across bodies (#1242)
+- 1324 MERGED ci: the SolidCraft canary fetches every locked package before its tests
+- 1323 MERGED deps: SolidCraft v0.54.0
+- 1322 MERGED solver, model, io, engine, decks: continue nonlinear static steps from predecessor end state (#1304)
+- 1321 MERGED Join quadratic hex and tet cells with 13-node pyramids (#1264)
+- 1320 MERGED ui: the results probe closes with Esc, an empty-space click, Clear selection or its × (#1318)
+- 1319 MERGED explicit: support 2D plane stress and plane strain continuum elements (#696)
+- 1317 MERGED fem, solver, engine, docs: finite-rotation SO(3) kinematic couplings (#695)
+- 1315 MERGED Report sets that reference missing CAD partition cells
+- 1314 MERGED ci: the SolidCraft canary tests the newest tag and keeps its issue current (#1185)
+- 1313 MERGED Map whole spheres with seven conforming hex blocks (#1266)
+- 1312 MERGED fcm: bodies that slide on each other, and the follow-ups of the bonded solve
+- 1311 MERGED lbm: refined levels' transfers and time loop (#1107)
+- 1310 MERGED lbm: refinement levels in the model and the setup (#1107, not yet solved)
+- 1301 MERGED ui: the view navigates as SolidCraft's Navigation preferences say, set in Settings › Navigation (#1300)
+- 1299 MERGED elements: generalized plane strain at finite strain (total Lagrangian, reference-node unknowns, hyperelastic)
+- 1298 MERGED Delete individual body meshes from the Model Browser
+- 1297 MERGED decks: LS-DYNA plane strain quad4 is form 13 fully integrated (NIP 4), its reduced quad4 refused
+- 1296 MERGED solver: an increment its extrapolated start already solved converges whatever the material
+- 1294 MERGED deps: repin SolidCraft to v0.51.2
+- 1293 MERGED decks: read Abaqus element pressures on axisymmetric shells and 2D continua
+- 1292 MERGED fcm: several bodies in one solve, bonded where their faces touch
+- 1288 MERGED decks: LS-DYNA axisymmetric solids as *SECTION_SHELL ELFORM 15, with loads per radian
+- 1287 MERGED decks: Nastran and LS-DYNA refuse generalized plane strain and axisymmetric shells by name
+- 1286 MERGED model tests: Section literals take reference_point (fix forward of #1251)
+- 1285 MERGED lbm: the first link of the SA wall law, the first node's viscosity from the link identity
+- 1284 MERGED lbm: hold ν̃ at a given field, and the SA wall-law column with ν̃ held at the model's 1-D solution
+- 1283 MERGED decks: read generalized plane strain and axisymmetric shell elements from Abaqus decks
+- 1280 MERGED docs: ROADMAP M20, crack propagation by remeshing (#1279)
+- 1274 MERGED solver, engine: driven steps in open space: absorbing boundary, matched layer, dipole and plane-wave sources, far field (RFC 0001 phase 4, 2/2)
+- 1273 MERGED solver: one edge-element system for the cavity and driven steps (RFC 0001 phase 4, 1/2)
+- 1272 MERGED docs: ROADMAP M26, finite-volume CFD and hybrid LBM/FV coupling
+- 1271 MERGED mesh: an O-grid's block corners get their best angle, whatever the rim count (#899)
+- 1270 MERGED docs: ROADMAP M5, linear pyramid transitions done; open work in epic #1269
+- 1263 MERGED docs: list the generalized plane strain oracle cases in the elements manual
+- 1261 MERGED ui: navigate the Model Browser with Up and Down (#1176)
+- 1259 MERGED feat(contact): offer one-click nonlinear step upgrade when paired contact needs it
+- 1258 MERGED ui: add Browse file picker button to Read Deck dialog (#1188)
+- 1257 MERGED fieldcraft-cli run: print each command's reply with --results (#1182)
+- 1256 MERGED ui-egui, engine: isolate usage Recorder per app and session (#1223)
+- 1255 MERGED settings: Appearance page from the SolidCraft UI kit (#1210)
+- 1254 MERGED M7 mechanical connectors: rigid, hinge, slider, cylindrical, spherical, planar and bushing (model, solver, engine, decks, ui) (#18)
+- 1253 MERGED feat(m7): add part instances from SolidCraft occurrences and STEP assemblies
+- 1251 MERGED model, engine: resolve whole-body sets on 2D and 1D meshes (#1243)
+- 1250 MERGED app-icon: make Windows application and taskbar icon borderless and enlarged
+- 1246 MERGED elements: generalized plane strain (#1071)
+- 1245 MERGED elements: three-node Timoshenko beam (beam3), straight or curved, with assumed strains
+- 1244 MERGED elements: two-node axisymmetric shell (shear-deformable frustum); NAFEMS LE7 off the known failures
+- 1241 MERGED oracle: Cook's membrane, state how the two neo-Hookean laws differ
+- 1237 MERGED Add named time amplitudes: tabular, smooth step, and periodic (#187)
+- 1236 MERGED decks: read Abaqus distributed load history (#98)
+- 1235 MERGED Add hydrostatic pressure, bearing, and remote loads (#981)
+- 1234 MERGED Add frictionless, cylindrical, and remote-displacement supports (#980)
+- 1233 MERGED solver, model, engine: linear implicit dynamic steps by Newmark's average acceleration and HHT-α (M16)
+- 1232 MERGED harmonic: direct steady-state harmonic response on the complex-symmetric LDLᵀ (#881)
+- 1231 MERGED solver: linear 2D magnetostatics for machines (#1230)
+- 1229 MERGED geometry.bodies: list every body when one cannot be tessellated (#969)
+- 1228 MERGED Share LBM GPU constants between Rust and WGSL (#1155)
+- 1227 MERGED fcm: local refinement, separate pieces of material in a cell and rounds that follow the solution (part 3 of #1044)
+- 1226 MERGED io, engine: import VTU solver results with time series and scaled deformation (from #1098)
+- 1225 MERGED em: route electrical conductivity through units system and fail on cavity Q layout errors (#1190)
+- 1224 MERGED io: export named 2D and 3D meshes as Netgen VOL (from #1050)
+- 1222 MERGED engine: clean pasted file paths and report base directory for missing relative paths (#1189)
+- 1221 MERGED roadmap: M25 plasma physics
+- 1219 MERGED decks: read Abaqus decks up to 512 MiB and 16 million records (#1187)
+- 1218 MERGED release: 0.9.1
+- 1217 MERGED oracle: Cook's membrane at finite strain against Schröder et al. 2021
+- 1216 MERGED view: section view, unmeshed bodies beside the mesh, smooth B-rep display; results tools follow the result
+- 1215 MERGED solver: Lanczos refuses unconverged Ritz pairs and fills the space with a smaller last block (#1091)
+- 1212 MERGED fcm: the second review of the finite cell core (follow-up to #1200)
+- 1211 MERGED roadmap: requests from a VTOL airframe user
+- 1208 MERGED lbm: cylindrical actuator-disk momentum-source zone for propellers and rotors
+- 1206 MERGED solver: support implicit displacement and heat ties on quadratic faces (tri6/quad8) (#1144)
+- 1205 MERGED modal/dynamics: 6-DOF effective modal mass participation factors and base-excited random vibration (PSD) (#1202)
+- 1204 MERGED i18n(ko): a Korean interface catalogue (#801)
+- 1201 MERGED spacemouse: 3D mouse navigation, read through the UI kit's shared crate
+- 1200 MERGED fcm: a finite cell solver for one body on a uniform grid (part 2 of #1044)
+- 1199 MERGED solver, engine, io: dedicated BucklingResult type instead of FrequencyResult with a buckling part (#174)
+- 1196 MERGED ci, release: room for cold builds of the larger dependency tree
+- 1194 MERGED solver: solve_driven, the S-matrix of a driven step's waveguide ports (RFC 0001 phase 3, 2/3)
+- 1193 MERGED model: a driven electromagnetic step and its waveguide ports (RFC 0001 phase 3, 1/3)
+- 1192 MERGED release: 0.9.0
+- 1186 MERGED em: follow-ups to the cavity step (#1081)
+- 1183 MERGED Conductor walls by surface impedance, and a cavity mode's quality factor
+- 1181 MERGED corpus: re-bless at SolidCraft v0.51.0 (macOS and Linux)
+- 1180 MERGED Export named CAD bodies and faces to flat STEP before meshing
+- 1174 MERGED i18n(fr): a French interface catalogue (#801)
+- 1170 MERGED ci: a SolidCraft canary against the newest nightly; pin SolidCraft by tag v0.42.0 (#1141)
+- 1168 MERGED ui, fieldcraft: desktop native panel pop-out windows and monitor probing (PR 4b)
+- 1165 MERGED docs: ROADMAP M4 scope per the #1158 ruling (quad8/tri6 shells and membranes to M8)
+- 1164 MERGED ui: host workspace panels in solidcraft-ui-kit panel_runtime (PR 4a)
+- 1163 MERGED RFC 0003: add scoped issue drafts for LBM-LES verification
+- 1162 MERGED RFC 0003: propose LBM-LES verification and research priorities
+- 1160 MERGED fix(io): validate results before encoding
+- 1159 MERGED docs: RFC 0003 on LBM-LES, and the verified fluid capabilities (#785)
+- 1152 MERGED geometry, ui: repin SolidCraft to 88f676138 (post-v0.50.0 + panel_runtime)
+- 1151 MERGED lbm-gpu: the matched-wall channel against Lee & Moser on the GPU, Re_tau 1000, 2000, 5200 (#1108)
+- 1150 MERGED lbm: absorbing layers at open faces (Xu & Sagaut 2013), part of #1107
+- 1149 MERGED docs: rerun the Re 3900 cylinder rows (#788) after the two-step force (#1109)
+- 1148 MERGED lbm-gpu: bluff-body density-noise study, 2 x 2 (all four diverge) (#1110)
+- 1147 MERGED LES: bluff-body reruns with HRR + Vreman on the GB10 (#1106)
+- 1146 MERGED lbm-gpu: the matched on-node wall (spalding_bounce_matched) on the device
+- 1145 MERGED openfoam: the #1142 review's low findings (Courant derivation, gamma bound, marker fixture) (#1094)
+- 1142 MERGED OpenFOAM: compressible cases and their read-back; results encoding 06 (#1094, part 3)
+- 1140 MERGED ui: a character the interface's faces lack is drawn with an installed font (#991)
+- 1139 MERGED docs: the ROADMAP M4 row lists the element library and benchmarks that landed
+- 1138 MERGED lbm tests: inlet_ramp's residual against the ideal tube, and the manual's measured rows
+- 1137 MERGED lbm: the plain-collision tests' fluid steps name no inlet ramp (fixes red develop)
+- 1135 MERGED lbm: contiguous streaming, a vectorised plain TRT collision, the serial parts of a step in parallel (#643)
+- 1133 MERGED solver: speed-ups of the supernodal factorization (part 1 of #1044)
+- 1129 MERGED results.openfoam: OpenFOAM results read back for viewing (#1094, part 2; stacked on #1123)
+- 1128 MERGED lbm, lbm-gpu: the hybrid collision's trace relaxation, opt-in
+- 1127 MERGED fatigue: stress-life (S-N) life, damage and safety factor from a linear static result (#1033)
+- 1126 MERGED results: a fluid result's first slice lies on its symmetry plane (#1124)
+- 1125 MERGED lbm-gpu: the Spalart–Allmaras wall law on the device (refs #1021)
+- 1123 MERGED deck.openfoam: fluid steps written as OpenFOAM cases (#1094, part 1; finishes #950)
+- 1122 MERGED lbm-gpu: a readback never copies past its source
+- 1121 MERGED lbm: spalding_bounce_matched, a matched on-node wall (Spalding's law at 4 cells, mixing-length rows below)
+- 1120 MERGED explicit: self contact never touches a layer squeezed through its thickness (#1034)
+- 1119 MERGED lbm: the Spalart–Allmaras constant-stress wall law for the on-node wall (supersedes #1017)
+- 1118 MERGED lbm: inlet_ramp raises a fluid step's velocity faces from a start over a time (CPU and GPU)
+- 1117 MERGED lbm: the on-node wall hands the fluid its stress less the half cell's body force
+- 1116 MERGED lbm: staircase warning for subgrid models on halfway walls; #785 re-measurements recorded
+- 1115 MERGED elements: axisymmetric elements with twist
+- 1114 MERGED elements: planar beams in 2D models (u_x, u_y, θ_z)
+- 1112 MERGED elements: pipe pressure on pipe beams, with Lamé wall stresses
+- 1102 MERGED elements: the Euler–Bernoulli (cubic) two-node beam
+- 1100 MERGED solver, decks: a distributing coupling on faces fits the surface (consistent weights)
+- 1096 MERGED General beam profile given by its section properties (#892)
+- 1093 MERGED lbm: a recorded wall force is the mean of two consecutive steps
+- 1092 MERGED engine: solver diagnostics show a path Windows opens, and one version
+- 1089 MERGED library: add cited EN 10083 steels, cast irons and copper alloys
+- 1086 MERGED fem: link a warped quad4 shell to its mean plane; the MacNeal–Harder twisted beam
+- 1085 MERGED lbm: link fractions are not floored at 0.01 (q in [0, 1])
+- 1084 MERGED docs: parity.md's M4 solver and results rows say what landed
+- 1082 MERGED oracle: the MacNeal–Harder pinched hemisphere with MITC4 shells
+- 1081 MERGED solver, engine: the cavity step, the resonant modes of an electromagnetic cavity
+- 1080 MERGED fem: Nédélec edge tetrahedra of orders 1 and 2, on the entity-keyed layout
+- 1079 MERGED fem: the degree-of-freedom layout numbers mesh edges and faces
+- 1076 MERGED lbm: warn where two relaxation times are past their stream limit
+- 1075 MERGED lbm: refuse the MRT collision below its linear stability bound
+- 1062 MERGED ROADMAP: M24, polymer melt and creeping flows
+- 1060 MERGED library: note missing temperature condition for AA5083-H111 specific heat
+- 1056 MERGED library: add cited S275, S460N, 5083-H111 and 6063-T6 entries (#983)
+- 1054 MERGED Test STEP warnings when only one of two solids is hidden
+- 1053 MERGED ui-egui: locate the kit's sources without cargo metadata
+- 1052 MERGED Import: open what SolidCraft reads; volume meshing only from a B-rep; triangle files as surfaces
+- 1043 MERGED determinism: result-producing transcendentals go through libm
+- 1041 MERGED Open STEP and IGES directly in FieldCraft and test native SolidCraft file opening
+- 1040 MERGED deps: bump the cargo-compatible group with 3 updates
+- 1037 MERGED solver: complex-symmetric LDLᵀ for harmonic response (RFC 0001 phase 1, complex half)
+- 1031 MERGED lbm: scale obstacle wall velocities to lattice units once
+- 1029 MERGED Fit command search to narrow viewports
+- 1028 MERGED ui: an unreadable units value no longer resets every preference (#954)
+- 1015 MERGED lbm-gpu: the regularized and hybrid collisions keep mass and momentum exactly
+- 1007 MERGED lbm: the Spalart–Allmaras turbulence model (turbulence: spalart_allmaras), CPU and GPU
+- 1005 MERGED lbm: a velocity inlet under MRT keeps only the hydrodynamic part of its non-equilibrium
+- 1001 MERGED lbm: quadratic interpolated walls (walls: interpolated_quadratic), CPU and GPU
+- 999 MERGED lbm: interpolated links across a periodic face find where the surface crosses them
+- 997 MERGED lbm tests: laminar flows with an exact answer on walls that cut the grid, against the linear interpolated rule
+- 995 MERGED solve.fluid: report the true largest Mach number and warn above 0.1
+- 990 OPEN lbm tests: Stokes sphere drag over radius and position on the grid (#940)
+- 988 MERGED Add Hebrew localization, legacy iw normalization, RTL helpers, and font fallback
+- 987 MERGED links: Support opens the Ko-fi membership tiers
+- 985 MERGED docs: roadmap gaps from a user's linear static review
+- 978 MERGED docs: RFC 0001's proposal follows §8
+- 977 MERGED docs: RFC 0001, notes on phase 1 from the phases 2–4 side
+- 976 MERGED README: centred header with direct download buttons
+- 975 MERGED docs: RFC 0002 decides the port, and takes what the deck proposal solved
+- 974 MERGED docs: the README links the latest release first
+- 972 MERGED docs: RFCs 0001 (electromagnetics) and 0002 (WARP3D fracture)
+- 970 MERGED release: 0.8.1
+- 968 MERGED docs: Ko-fi funding link and Sponsor button
+- 961 MERGED ui: Donate and Discord pills in the title bar
+- 960 MERGED geometry: SolidCraft v0.42.0; designs from SolidCraft 0.41 and 0.42 open
+- 959 MERGED ui: Settings is the kit's Preferences window
+- 957 MERGED ui: with History at the top, the browser's column runs below it
+- 956 MERGED ui: New and Open start the interface afresh
+- 955 MERGED ui: the kit-message test resolves only the target's packages
+- 953 MERGED ui: right-side kit cards, History docks, centred navigation
+- 952 MERGED ui: no JSON and no command ids in front of a person
+- 951 MERGED ui: the browser shows the setup as it is reached
+- 949 MERGED deps: bump the cargo-compatible group with 5 updates
+- 948 MERGED release: nightly pre-releases of develop
+- 947 MERGED ui: a start page from the kit in the workspace's place
+- 945 MERGED docs: openly published benchmark values may be cited as references
+- 944 MERGED docs: clean-room rules for the solver match the governance guide
+- 942 MERGED release: macOS ships for Apple silicon only, and its cache survives a failed job
+- 936 MERGED ci: the macOS release build gets three hours, enough for a cold cache
+- 934 MERGED oracle: cdt-cylinder's volume is gated by its band, not frozen
+- 933 MERGED ci, release: run the macOS jobs on macos-15
+- 932 MERGED lbm-gpu: close TRT mass after f32 relaxation
+- 931 MERGED release: 0.8.0
+- 930 MERGED ui: SolidCraft's floating shell: browser, ribbon and History cards over a full-bleed viewport
+- 929 MERGED lbm-gpu: diagnose readbacks and fail required benchmarks closed
+- 928 MERGED Fluid: interpolated walls (Bouzidi linear bounce-back) at obstacles, CPU and GPU
+- 926 MERGED files: open SolidCraft designs saved as .sc
+- 925 MERGED nix: Rust from rust-toolchain.toml via rust-overlay
+- 924 MERGED ui: SolidCraft's kit throughout
+- 923 MERGED geometry: surface meshes from solidcore_tess::mesh, with the mesher fixes it needs
+- 922 MERGED ui: analyst-flow fixes and the control channel
+- 921 MERGED ui: layout and alignment
+- 919 MERGED ui: commands ↔ UI one to one
+- 918 MERGED build: Rust 1.99.1 everywhere
+- 917 MERGED deps: SolidCraft 81dd685a (face_surface #15094, Surface::Blend #15010, mesh path #15446)
+- 905 MERGED lbm: an opt-in characteristic (partially non-reflecting) pressure outlet (#904)
+- 902 MERGED mesh.tet.generate: an edge seed's node is not lost to a flat cavity (#901)
+- 900 MERGED roadmap: 0.8.0, a refreshed Next, and SolidCraft's kit and look
+- 898 MERGED mesh: chordal-deviation curve floor for hex meshes; revolve a straight tube (#895)
+- 897 MERGED mesh.tet.generate: an exact edge seed keeps its count (#894)
+- 893 MERGED ci: Dependabot leaves rfd and the Rust toolchain to move with SolidCraft
+- 891 MERGED Deck reader: linear steps, boundary conditions and concentrated loads, first slice (#98)
+- 886 MERGED mesh: per-face seeds (mesh.seed.face), the last M2 item
+- 880 MERGED roadmap: quick bolts and welds for assembly investigations (M7)
+- 879 MERGED ci: bless corpus fixtures on Linux x86_64 in a manual workflow, not Docker
+- 878 MERGED ui: FieldCraft looks like SolidCraft: its look, and the kit's components on every surface that has one
+- 877 MERGED build: Rust 1.98.0 everywhere, named once in rust-toolchain.toml
+- 874 MERGED cli: a closed stdout ends the output instead of panicking (#799)
+- 873 MERGED mesh: faces with exact surfaces have no creases inside; the surface check names facets facing the other way
+- 872 MERGED ui: SolidCraft's UI kit and look: FieldCraft looks like SolidCraft
+- 871 MERGED mesh: periodic faces keep their seams for the hex meshers; layers from every cross-section vertex
+- 870 MERGED geometry: SolidCraft at 5e33828 (solidcore kernel), adopting its face names; hex curvature floor and round-disk O-grid
+- 869 MERGED ui: FieldCraft's own accent, violet
+- 868 MERGED deps: bump the cargo-compatible group across 1 directory with 5 updates
+- 867 MERGED model, engine: seeds and the hex planner from portable maths (#115)
+- 866 MERGED mesh.verify: quality and certified validity of one set's elements
+- 864 MERGED model: the check names output a step will not write
+- 863 MERGED decks: LS-DYNA writes beam sections as resultant beams
+- 862 MERGED roadmap: M1 and M3 done
+- 854 MERGED Thermal and fluid material library with temperature-dependent properties, first slice (#838)
+- 853 MERGED Relax round-off: the issue's samples as a regression test; strong relax's hex20 term and harmonic solve (#612)
+- 852 MERGED nix: flake with dev shells and packages
+- 851 MERGED octree: rebuild where a valid mesh has poor elements, within the leaf cap
+- 850 MERGED Radiation to the surroundings from solid surfaces (#839)
+- 849 MERGED One-click symmetry plane for flow and heat (#842)
+- 847 MERGED Fluid measurements: face averages, flow, wall heat and pressure drop, first slice (#837)
+- 846 MERGED Thin conducting walls between fluid passages, first slice (#836)
+- 845 MERGED solver: normalise contact gaps over the paired secondary faces only (#775)
+- 844 MERGED solve.probe: report each transient heat frame's own heat flux (#822)
+- 843 MERGED lbm: remove the disabled halfway study option
+- 833 MERGED release: verify the gate on lavapipe, as CI does
+- 832 MERGED lbm: stabilize the TRT velocity inlet
+- 831 MERGED release: 0.7.5
+- 830 MERGED lbm: report sampled numerical validity for fluid runs (#793)
+- 829 MERGED lbm: measure requested applied and carried wall stress (#786)
+- 828 MERGED lbm: share statistical acceptance across LES studies (#796)
+- 827 MERGED lbm: refuse the unstable halfway Spalding wall model
+- 826 MERGED lbm: stop uniform pressure outlets amplifying round-off
+- 825 MERGED geometry: SolidCraft v0.30.1
+- 817 MERGED ui: a native file chooser that panics is given up, not the app (#780)
+- 816 MERGED lbm-gpu: the TRT rest equilibrium closes the equilibria's sum, so f32 keeps the mass (#776)
+- 815 MERGED lbm-gpu: the channel studies stop only on block means within ±0.5 lag-1 correlation (#795)
+- 814 MERGED lbm-gpu: a readback waits for its mapping callback, polling again (#800)
+- 813 MERGED mesh: tet quality from loops with shared edge lengths; edge rings allocate once (#84)
+- 812 MERGED solver: register micro-tiles in the supernodal update products
+- 811 MERGED fem, explicit: cheaper hex8 gradients and element gathers; tetrahedra without per-step vectors
+- 810 MERGED deps: sysinfo 0.40 (no IS_SUPPORTED_SYSTEM; System construction is a Result)
+- 809 MERGED mesh: skin index cells of the boundary faces' median size
+- 808 MERGED mesh: the octree smoother's Jacobians from loops and their non-zero weights, its energy from the derivatives' pass
+- 807 MERGED solver: a Lanczos block's solves in as many groups as threads, each group reading the factor once
+- 806 MERGED gpu: the shared capturer draws one picture at a time (#778)
+- 805 MERGED solver: beam and shell matrices in parallel, as the solids'
+- 783 MERGED deps: bump resvg from 0.48.1 to 0.49.0
+- 782 MERGED ci: bump Swatinem/rust-cache from 2.9.2 to 2.9.3 in the actions group
+- 781 MERGED Free-surface flow in the lattice Boltzmann solver (#155)
+- 779 MERGED Linearised stresses along a path, ASME VIII-2 Annex 5-A (#96)
+- 774 MERGED docs: the lattice Boltzmann page links the large-eddy simulation page
+- 772 MERGED docs: one large-eddy simulation page, the wall models named by their authors
+- 771 MERGED geometry: an absorbed face keeps the surface of the face it was absorbed into (#546)
+- 770 MERGED docs: record the Han study at A20 with eq. 14, not reproduced
+- 769 MERGED lbm-gpu: Han et al.'s on-node wall-function bounce (eq. 14) on the GPU
+- 768 MERGED lbm: Han et al.'s on-node wall-function bounce (eq. 14) on the CPU, and the channel study on HRR
+- 767 MERGED docs: method two's WFB rows used a halfway variant, not Han et al.'s eq. 14
+- 766 MERGED lbm-gpu: the hybrid collision, Vreman's model and dynamic σ on the GPU
+- 765 MERGED lbm: Vreman's subgrid model, and the hybrid collision's dynamic σ (CPU)
+- 764 MERGED lbm: the hybrid recursive regularised collision (hrr) on the CPU
+- 763 MERGED lbm: method two, Han et al.'s wall-function bounce, and why their channel is not reproduced
+- 761 MERGED geometry: SolidCraft v0.25.1, which drops zstd
+- 760 MERGED Incompatible-mode hex8 and quad4 in nonlinear steps (#82)
+- 759 MERGED Lattice Boltzmann: solidification by a total-enthalpy method (#158)
+- 758 MERGED Flatpak: publish a Flatpak repository on Pages (#123)
+- 757 MERGED Method one: quote the Re_τ 950 numbers from the runs on the merged code
+- 756 MERGED Solver manual: every solver capability, with schematics, worked examples and verification
+- 755 MERGED Wall-modelled LES method one: Malaspinas & Sagaut reproduced at Re_τ 950, documented with figures
+- 754 MERGED Map residual stress and temperature from another analysis onto the part (#160)
+- 753 MERGED oracle: Cattaneo–Mindlin partial slip of a Hertz contact (#189)
+- 752 MERGED feat(solver): support finite-strain kinematic hardening
+- 750 MERGED Mortar contact on quadratic faces: tet10 and hex20 (#188)
+- 749 MERGED Wall-modelled LES: Malaspinas & Sagaut's wall model with the MRT collision, CPU and GPU (#664)
+- 748 MERGED A documentation site built from docs/ with mdBook
+- 747 MERGED Non-Newtonian viscosity in the lattice Boltzmann solver (#156)
+- 746 MERGED Tait PVT material model: specific volume and density at temperature and pressure (#159)
+- 745 MERGED mesh: strong relax stable under 1-ulp input changes (#612)
+- 744 MERGED deps: bump the cargo-compatible group across 1 directory with 2 updates
+- 743 MERGED deps: bump syn from 2.0.119 to 3.0.9
+- 742 MERGED ci: bump Swatinem/rust-cache from 2.9.2 to 2.9.3 in the actions group
+- 741 MERGED Tet mesh: snap boundary nodes onto the exact faces after refinement (#674)
+- 740 MERGED Node relax: guarded mode stable under round-off of its input (#612)
+- 739 MERGED lbm: Van Driest damping of Smagorinsky's length scale near walls (#664)
+- 738 MERGED Results: each nonlinear frame shows its own stress and contact fields (#205)
+- 737 MERGED Tet mesher: refuse and avoid a mesh pinched at an edge or a vertex (#671)
+- 736 MERGED engine: hide a Windows home folder in bug reports in every form it is written (#554)
+- 735 MERGED Fluid: report final speed and peak time in display units
+- 731 MERGED solver: derive contact reports from overlapping face support
+- 730 MERGED Results: interpolate and plot solid fields along picked or typed paths
+- 729 MERGED Read Abaqus model data with explicit units and atomic replacement
+- 728 MERGED solver: reset the contact chatter band after its increment commits
+- 726 MERGED mesh: refuse over-wound tetrahedral edge stars
+- 725 MERGED CFD: checkpoint and resume complete CPU fluid state
+- 724 MERGED Materials: add a cited library of nine structural metals
+- 723 MERGED mesh: import ASCII Gmsh meshes with physical boundary sets
+- 722 MERGED mesh: check vertex moves before committing coordinates and journal
+- 721 MERGED Record ordinary solver stops and expose persistent headless report paths
+- 720 MERGED MCP: serve exact bundled skills as discoverable prompts
+- 719 MERGED geometry: keep axis partition tools compact for revolved grooves
+- 718 MERGED Agent skill: choose and check structural, heat and flow models
+- 717 MERGED Desktop: keep native file choosers off the event loop
+- 716 MERGED mesh: explain explicit welding for tiny tetrahedral boundary seams
+- 715 MERGED CFD: measure curved conjugate convection and bound reference sensitivity
+- 714 MERGED Windows: preserve golden decks, geometry names and signed fixture bytes
+- 711 MERGED lbm: Smagorinsky turbulence model on the CPU, with averaged statistics and the stop rule on shedding (#663)
+- 710 MERGED Results: animate proportional contour colours and explain missing increment fields
+- 709 MERGED Results: keep dense legends readable above navigation
+- 705 MERGED CFD: run fan curves and porous resistance on the GPU
+- 704 MERGED 0.7.5: inspect inlet/outlet transport and specify the coupled exchanger
+- 703 MERGED ci: let the claim bot comment on pull requests (#702)
+- 692 MERGED lbm-gpu: Smagorinsky's eddy viscosity in both collisions, and its heat (#665)
+- 687 MERGED mesh: the tet quality stage never folds a mesh over itself
+- 682 MERGED project file: results, views, renders, packed geometry and run settings (#644–#648)
+- 681 MERGED lbm: wall heat at inlets, GL refusal, pipeline cache and CPU scaling (#675 #640 #588 #643)
+- 679 MERGED lbm: thermal TRT so wall heat flux doesn't depend on τ_T (#629)
+- 678 MERGED solve: fluid caps bounded by the machine, with an estimate and errors that say what to change (#650)
+- 677 MERGED lbm: thermal contact resistance between conducting solids (#673)
+- 676 MERGED fluid: a temperature limit per component, with a pass/fail report (#672)
+- 670 MERGED testkit: the meshing corpus as a regression gate (fixtures and mesh validity)
+- 667 MERGED ci: test our own pull requests before they merge, heavy job included
+- 662 MERGED geometry: SolidCraft v0.18.2
+- 659 MERGED mesh: a boundary insertion never rings a kept face (heavy CI red since #658)
+- 658 MERGED geometry: SolidCraft v0.18.1 (#655)
+- 657 MERGED docs: a disclaimer of warranty, liability, indemnity and harmful use
+- 656 MERGED mesh: hex blocking choices never read the last bits of the points (#556)
+- 652 MERGED Examples: the AIO airflow clip, recorded in the desktop app on a longer domain
+- 651 MERGED Lattice Boltzmann: conjugate heat transfer on the GPU
+- 649 MERGED deps: rustls-webpki 0.103.16 and webpki-root-certs 1.0.10 (emSign advisories)
+- 641 MERGED gpu: one wgpu instance per backend set for the whole process
+- 639 MERGED oracle: the conjugate cavity of House et al. as an active case
+- 638 MERGED lbm-gpu: open-cell kernels walk their loops together (lavapipe SIGSEGV)
+- 637 MERGED lbm: drop the stray flow.rs.orig
+- 635 MERGED ui-egui: the control server makes the reply channel it waits on (#552)
+- 634 MERGED ui-egui: the window receives on an Inbox, which cannot block (#552)
+- 633 MERGED app: open the first window centred on the primary monitor
+- 630 MERGED gpu: on Linux, ask Vulkan first and bring up GL only when it is needed
+- 628 MERGED oracle: de Vahl Davis cavity at Ra 10³–10⁶, heated block pending (#623)
+- 627 MERGED lbm: a regularised collision that stays stable with τ⁺ near ½ (#557)
+- 626 MERGED Convective pressure outlets: a wake leaves without a step in the last layer (#599)
+- 625 MERGED engine: geometry and mesher commands in the display system; unit-factors gates the whole tree (#579)
+- 624 MERGED xtask: unit-factors at 0 outside the geometry frame, and a CI gate (#579)
+- 622 MERGED engine: fix the heavy explicit cantilever test after #603
+- 621 MERGED solver: nonlinear convergence norms by kind of freedom (#579)
+- 620 MERGED docs: Eulerian solid research results (#594)
+- 619 MERGED ui-egui: the two tests that open a GPU device take turns
+- 618 MERGED CI on Blacksmith (sponsored) + README sponsor banner
+- 616 MERGED lbm-gpu: the verification tests take the GPU one at a time
+- 615 MERGED test: flow fixtures open the plate from a folder of their own
+- 613 MERGED SolidCraft v0.16.2: open designs saved by current SolidCraft (#605)
+- 611 MERGED ui: samples and opens run as jobs, display data built off the window thread (#552)
+- 609 MERGED Lattice Boltzmann: conjugate heat transfer through solid obstacles
+- 608 MERGED ui: keep the results legend clear of the selection bar
+- 607 MERGED app: fit the first window to a small monitor's work area
+- 603 MERGED Units: store every quantity in SI, format 3 (#579, PR B)
+- 602 MERGED io: format versions, migration and backups; format 2 (#579, PR A)
+- 600 MERGED tests: NAFEMS LE6 skew plate oracle case
+- 598 MERGED Flow results: interior max (outlet artefact documented), max over frames, job time, frame label, seed count
+- 596 MERGED Fans and vents in the flow solver: pressure–flow curve and porous resistance
+- 595 MERGED lbm, engine: run a fluid step to steady state with a stop rule
+- 593 MERGED oracle: keep rounding noise off docs/oracle.md
+- 589 MERGED docs: oracle.md as CI generates it after the fill-reducing ordering
+- 587 MERGED Examples: electronics cooling studies (heat sink, enclosure, AIO)
+- 586 MERGED solver: reactions per nonlinear frame, force-travel curves
+- 585 MERGED solver: order by planes or graph dissection, whichever fills less
+- 583 MERGED Units: SI unit table and parsing, inventory, literal-factor report (#579 steps 1-2)
+- 581 MERGED ci: draft pull requests start no run; marking one ready does
+- 580 MERGED github: claim and triage bots (ported from SolidCraft)
+- 578 MERGED Examples gallery: flow-past start-up transient clip and solved still (#164)
+- 577 MERGED engine: report principal stresses in solve.probe
+- 575 MERGED mesh: projection smoothing on threads and on the GPU (#409)
+- 573 MERGED tests: NAFEMS LE2, LE3, LE5, LE7 oracle cases
+- 571 MERGED engine: draw an obstacle face held at a temperature at that temperature
+- 570 MERGED release: version 0.7.0
+- 569 MERGED mesh: an angle exactly on the 135-degree threshold is not a corner, whichever way it rounds
+- 567 MERGED Temperature and wall heat in the flow results view
+- 566 MERGED ci: develop's Linux jobs on the self-hosted runner, behind a variable
+- 565 MERGED docs: ask for pictures in issues and pull requests
+- 564 MERGED gpu: take wgpu's backend options from its environment variables
+- 563 MERGED lbm-gpu: stream in place with the AA pattern
+- 560 MERGED Move Nodes: drag mesh nodes with a ghost and live quality (mesh.node.move)
+- 558 MERGED engine: the flow test fixture names its backend
+- 553 MERGED verification: activate the Scordelis–Lo roof and pinched cylinder shell oracle cases (#106)
+- 551 MERGED Lattice Boltzmann: heat carried by the flow, buoyancy and the heat into every wall
+- 550 MERGED Viewport: velocity and pressure slices, surface colouring and streamlines for fluid results
+- 549 MERGED ui: mesh.plan.apply, mesh.cells and geometry.partition run as jobs (#545)
+- 548 MERGED mesh: tet report carries the scaled Jacobian; dihedral and SJ agree on the same tets (#547)
+- 544 MERGED solver: a tie row nearly repeated on a held secondary node is dropped
+- 543 MERGED deps: zip 9.0.4; ignore zip 3 extract advisories via solidcraft-io
+- 542 MERGED Feature Graph panel: features per body in plain words, faces highlighted
+- 541 MERGED mesh: the tet objective sees needles; scaled Jacobian ≥ 0.3 on the skill's tet parts
+- 539 MERGED mesh: improvement never leaves a tetrahedron floating; the gate refuses one (fix develop CI)
+- 538 MERGED mesh: plan and projection keep curved volume (bent tube, torus, crank, pinholes)
+- 537 MERGED mesh: strong relax keeps a morph unless it inverts, reach five element lengths (#438)
+- 535 MERGED GPU backend for the lattice Boltzmann solver (wgpu compute, CPU reference as oracle)
+- 534 MERGED mesh: the same mesh on every platform; strong relax untangles through flat (fix develop CI)
+- 533 MERGED geometry.defeature.propose: small features listed with an on/off switch each (#433)
+- 531 MERGED geometry.defeature: take holes, fillets, chamfers and bosses out for meshing (#433)
+- 530 MERGED mesh: deterministic tet meshes across runs, thread counts and input order (#115)
+- 528 MERGED Size controls: one local size field every mesher honours (#435)
+- 527 MERGED engine: geometry.face.split command (rest of #516, #508)
+- 526 MERGED mesh: octree chooses depth and root size up front; wall and crease fixes (#85)
+- 525 MERGED assets: drop the orphaned Transition icon (fixes develop CI)
+- 524 MERGED mesh: plan and projection honour virtual topology (merges in plan cells, merged faces' piece surfaces)
+- 523 MERGED Meshing skill: run it on the corpus and samples, record results, fix the skill text (#482)
+- 522 MERGED mesh: strong node relaxation (morph round bad elements) and relax as a job
+- 521 MERGED ui: pyramid colour clear of the selection pinks (fixes develop CI)
+- 519 MERGED mesh.cells: conforming hex-tet transitions through pyramids; mesh.plan decomposition proposals
+- 518 MERGED mesh: a merged hole's rim start is no curve end of the swept cross-section (#512)
+- 517 MERGED fem: pyramid5 element for conforming hex-tet transitions
+- 516 MERGED geometry.face.split: split a face along a datum plane for meshing
+- 515 MERGED fmt: fix develop CI (cargo fmt --check)
+- 514 MERGED geometry.stitch: close an imported surface's gaps under a tolerance
+- 513 MERGED geometry.face.absorb: absorb tiny and sliver faces into a neighbour
+- 511 MERGED geometry.faces.merge: merge adjacent faces for meshing (virtual topology)
+- 510 MERGED mesh: a symmetric plan copies one corner onto the other (#491)
+- 509 MERGED mesh: the projection mesher takes fixed boundary patches as given (#490)
+- 504 MERGED deps: bump base64 from 0.22.1 to 0.23.1
+- 503 MERGED deps: bump signal-hook from 0.3.18 to 0.4.5
+- 502 MERGED deps: bump pollster from 0.4.0 to 1.0.1
+- 501 MERGED deps: bump minisign from 0.9.1 to 0.10.0
+- 500 MERGED deps: bump getrandom from 0.3.4 to 0.4.3
+- 499 MERGED Tag every face of a meshed body: fillet slivers and their mirror images (#494)
+- 498 MERGED mesh: the crank arm meshes from its plan: rings round the bosses, a pillow from a carved grid (#455, #190)
+- 497 MERGED mesh: projection smoother keeps its best grid (Pi 5 Base min SJ 0.546 → 0.694)
+- 496 MERGED Move to github.com/tangency-labs/fieldcraft
+- 495 MERGED mesh: relax nodes by CAD face; params docs match their forms (#471)
+- 493 MERGED Symmetry about an inclined plane (#242)
+- 492 MERGED One scene builder for the window and headless pictures
+- 488 MERGED ui.render draws on the window's GPU
+- 487 MERGED Prove the window draws byte-identically to a headless capture
+- 486 MERGED mesh: applying a whole body's plan to a body partitions cut says to plan a cell (#473)
+- 485 MERGED CI proves the lavapipe GPU path draws (FIELDCRAFT_REQUIRE_GPU=1)
+- 484 MERGED mesh: a projection plan meshes a symmetric body by its symmetry; partitioned bodies and cells plan (#473)
+- 483 MERGED skills: meshing skill follows today's loop (look, symmetry, plan, mark, relax)
+- 470 MERGED Headless screenshot camera: target, fit and fov (#467)
+- 468 MERGED mesh: smoothing straightens the face grid lines the compass search leaves zigzagging (#402)
+- 466 MERGED mesh: a projection query searches the face's own triangles (Base 11 min to 40 s, #402)
+- 465 MERGED mesh: a plan's frame cut on an opening's end face moves one element out of it (#455)
+- 464 MERGED mesh: smoothing visits nodes in their own order again (fixes develop CI, #402)
+- 463 MERGED ui: XY plot in the results panel (#94)
+- 462 MERGED mesh: smoothing lifts elements up to 0.7 and visits mirror twins alike (#402)
+- 461 MERGED results: results.xy, a series against the load factor, time or mode (#94)
+- 460 MERGED Geometry check: mark the findings in the viewport and snapshots
+- 459 MERGED ui: element faces and edges as element:side lists
+- 458 MERGED ui: fluid boundary face and obstacle faces as typed fields
+- 457 MERGED ui: mirror plane and images as typed fields
+- 456 MERGED ui: block divisions and bias as two or three typed fields
+- 454 MERGED ui: one number or one per axis for conductivity, expansion and point mass
+- 453 MERGED ui: nonlinear load path as a table of fraction and factor
+- 452 MERGED ui: arc-length displacement limit as typed fields
+- 451 MERGED Crash reports: the startup step, and native crash details on Windows (#299)
+- 450 MERGED app: leave SIGHUP alone so nohup keeps the app running (#248 follow-up)
+- 448 MERGED mesh: the one-to-one sweep names a body that ends at several levels (#444)
+- 447 MERGED mesh: an enclosure's corner bosses are ringed where its walls join them (#402)
+- 446 MERGED geometry: a partition the kernel can only nudge off its plane is refused (#427)
+- 445 MERGED app: a termination signal closes the window the normal way, not as a crash (#248)
+- 443 MERGED mesh: a disk's O-grid follows the region's elongation (#198)
+- 442 MERGED mesh.quality.mark: tag and locate the elements below quality limits
+- 441 MERGED geometry.check: short edges, small and sliver faces, near faces against the element size
+- 440 MERGED mesh: projection divisions from the mean edge length of each class (#418)
+- 430 MERGED Export results to VTU for ParaView
+- 429 MERGED mesh: a screw hole's ring takes in the fillet of its rounded corner (#402)
+- 428 MERGED engine: the crank half y > 0 divides where its mirror does (#283)
+- 426 MERGED Export the mesh's outer surface as STL
+- 425 MERGED mesh: project_trimmed accepted planar projections off the trimmed face; divisions follow curvature (max_arc_angle)
+- 424 MERGED Headless snapshot part 2: --section, --field, labels, MCP screenshots on the GPU
+- 423 MERGED Headless snapshot: fieldcraft-cli snapshot draws with the viewport's GPU pipeline, no window
+- 421 MERGED mesh: projection smoothing guards edge ratio and never leaves the grid worse (#418)
+- 420 MERGED mesh: plan rings and fillet/chamfer blend layers via projection blocking (#402)
+- 419 MERGED Icon for Extrude to Surface (fix develop CI)
+- 417 MERGED mesh: split blocks through their sheet; the cup with a handle meshes all-hex (#399)
+- 416 MERGED ci: package releases in parallel with verify; only the draft waits for both
+- 415 MERGED Projection Blocking form (fix develop tests)
+- 414 MERGED Hex extrude up to a surface (#400)
+- 412 MERGED mesh: provenance feature graph and mesh plans (#402 steps 1–2)
+- 410 MERGED mesh: projection blocking (mesh.hex.project) (#399)
+- 408 MERGED Swept cross-sections: square corners round rectangular openings, no sliver blocks; ties say why (#397 #396)
+- 407 MERGED Fix clippy on develop (collapsible if in reply.rs)
+- 406 MERGED Release 0.6.0
+- 405 MERGED solver: share Cholesky and LDLT solve kernel
+- 404 MERGED mesh: node relaxation with UV surface slides and reusable relaxation fields (#398)
+- 403 MERGED Bundle the macOS CLI inside FieldCraft.app
+- 401 MERGED Share static equilibrium core with buckling preload
+- 395 MERGED AHM core: swept cells conform, tie conflicts, partition cuts and stale meshes (#389 #288 #388 #384 #385)
+- 394 MERGED Allow bounded factor-memory overrides up to 2B entries
+- 393 MERGED CI: test only what a change affects on develop; run everything nightly and at release
+- 392 MERGED ci: THIRD-PARTY-LICENSES.txt becomes a release artifact
+- 391 MERGED Solver: check for cancellation on entry (fix develop CI)
+- 390 MERGED build(deps): upgrade quick-xml to 0.42
+- 387 MERGED Make empty text fields visible in the light theme
+- 386 MERGED Agentic hex meshing skill (fieldcraft-meshing)
+- 383 MERGED Ready 0.6.0: end-to-end pass fixes, regenerated gallery, ROADMAP and docs
+- 382 MERGED ci: release secrets from the main-only release environment
+- 381 MERGED mesh: soundness bundle (partition errors, seed bias carry, node tools, tet insertion spacing, hex20 tangent crank)
+- 380 MERGED build(deps): upgrade zip 3 → 9
+- 379 MERGED ui: legend clamp, CSV export, quality panel, file.new, ibeam sample, crash reports, typed fields
+- 378 MERGED Jobs: Cancel interrupts the running solver or mesher
+- 377 MERGED Attribute the void-shell test designs (fix develop CI)
+- 376 MERGED ui: older UI/UX bundle — rename, suppress, translucent datums, perspective edges, sample thumbnails, #371 follow-ups
+- 375 MERGED model: long persistent face names mesh (#374)
+- 373 MERGED ui: picking geometry and partitioned models (#338 #344 #346 #349 #350 #351)
+- 372 MERGED geometry: void shells and what is joined to them come through on open (#364)
+- 370 MERGED ui: forms, command feedback, jobs with progress and the mesh workflow
+- 369 MERGED ui: results display — units, clean numbers, extremes, reactions, solve summary, hidden bodies
+- 368 MERGED ui: browser tree, selection and status messages bundle
+- 363 MERGED Heat transfer across ties
+- 314 MERGED release: version 0.5.9
+- 313 MERGED engine: heated-bracket guard without a wall-time limit
+- 312 MERGED Mesh: refinement splits the feature edge a face-edge midpoint encroaches (heated bracket opens in 5 s again)
+- 310 MERGED Samples: the crank from one datum, its half extruded in automatic blocks
+- 309 MERGED In-app updates: check, verify (signed SHA256SUMS) and install; reinstall; web Reload to update
+- 308 MERGED Engine: half crank extrudes in blocks via mesh.hex.generate and mesh.cells
+- 307 MERGED Mesh: swept cross-sections cut into blocks automatically
+- 306 MERGED web: PostHog key in the deployed browser build
+- 304 MERGED Opt-in anonymous usage analytics (PostHog Cloud EU) (#238)
+- 301 MERGED Datums: drawn at the model's extent, hidden once a partition uses them, never framed
+- 298 MERGED Crash reports, a log file and Help › Report a Bug (#107)
+- 293 MERGED Start card: every sample reachable, as cards with thumbnails
+- 292 MERGED Browser item menu, per-item visibility, datum point, separate datum ribbon entries
+- 289 MERGED release: version 0.5.8
+- 287 MERGED Crank samples: structured hex from a partitioned half and its mirror
+- 284 MERGED Setup symbols: wireframe, one mark per held DOF, constant size on screen
+- 281 MERGED Navigation: orbit about the point under the cursor, zoom toward it, SolidCraft's presets
+- 280 MERGED engine: crank-arm conformity test without a platform-dependent element count
+- 279 MERGED Browser: setup progress on the tree; remove the SETUP card
+- 278 MERGED Meshers replace the mesh of the body they mesh, with a confirmation in the app
+- 277 MERGED Ribbon: Hex Mesh and Partitioned Mesh replace the duplicate hex entries
+- 276 MERGED EngineError::Param carries the schema Problem; Required phrased by field kind
+- 275 MERGED Views: one framing rule for open, results, fit, home and standard views
+- 272 MERGED Hex20 edges meet their faces at any zoom; mesh conformity check
+- 271 MERGED Automation runs keep autosaves out of the user's recovery folder; Recover lists age and Discard all
+- 265 MERGED A setup checklist: the next step after opening a design
+- 264 MERGED UI: no cut-off labels in forms, the command line, the status bar and the browser
+- 259 MERGED Forms: field help, units without a unit system, X/Y/Z captions
+- 256 MERGED Edge seeds: the meshers honour them (edge seeds, part 3)
+- 254 MERGED Schema: a problem carries its field and a structured kind
+- 252 MERGED Form problems name fields by their labels; OK waits for required fields
+- 251 MERGED Edge seeds: mesh.seed.edge, ticks in the viewport, Mesh › Seeds (edge seeds, part 2)
+- 250 MERGED Design edges: persistent names and picking (edge seeds, part 1)
+- 249 MERGED Reference fields: always a drop-down, Create … when empty, single candidate preselected
+- 246 MERGED Sample crank-mirror and MCP docs for partition, cells, mirror and symmetry
+- 244 MERGED UI: command replies read as one line, the whole reply in the context panel
+- 243 MERGED model.boundary_condition.symmetry: symmetry on a datum plane, half model = whole
+- 241 MERGED mesh.mirror: reflect a meshed half across a plane into one conforming mesh
+- 240 MERGED mesh.cells: mesh a partitioned part cell by cell, hex–tet joined by ties
+- 239 MERGED Partitions inside FieldCraft: datum planes and axes, geometry.partition
+- 232 MERGED deps: move the SolidCraft pin to a629236 (main, 2026-10-14)
+- 228 MERGED Commands say what they need; the UI greys what the model cannot run yet
+- 226 MERGED A new model is untitled; undo brings the old file back (#214)
+- 225 MERGED Form fields keep their typing and focus to their own form
+- 213 MERGED Opening a design of another part: start a new model or keep it, and say what is stale
+- 210 MERGED Results view: hover over contours is an outline, not a pink fill
+- 209 MERGED docs: examples gallery as an even grid
+- 208 MERGED engine: heated-bracket heavy test tolerance for the Linux mesh
+- 199 MERGED Contact in 2D models: edge mortar, plane strain and axisymmetric, with hybrid 2D elements
+- 196 MERGED engine: crank-arm sample, a bicycle crank swept all-hex and solved
+- 195 MERGED release: Linux .deb and .rpm packages
+- 192 MERGED Examples gallery: five ready-to-solve samples and the README gallery
+- 184 MERGED Implicit self-contact (general contact) for folding rubber (M7, part of #161)
+- 183 MERGED Ties between non-matching meshes by dual mortar (M7, part of #161)
+- 181 MERGED Coulomb friction for implicit mortar contact (M7, part of #161)
+- 180 MERGED Implicit mortar contact in nonlinear static steps (M7, part of #161)
+- 179 MERGED release: version 0.5.7
+- 178 MERGED Revert the Abaqus comparison until its sources are confirmed public
+- 177 MERGED docs: how FieldCraft compares with Abaqus's published benchmarks
+- 173 MERGED Arc-length control with critical points from the inertia (M15c, part 3)
+- 172 MERGED engine: forms for solve.buckle and buckling steps (fixes develop build)
+- 171 MERGED Linear buckling steps and imperfections from buckling modes (M15c, part 2)
+- 170 MERGED Explicit: hyperelastic materials and opt-in mass scaling (#88)
+- 168 MERGED Typed command forms from a per-command parameter schema
+- 153 MERGED release: version 0.5.6
+- 152 MERGED Explicit deformable contact and friction (#88)
+- 151 MERGED README: Try it in your browser
+- 150 MERGED Symmetric indefinite LDLᵀ factorization; Newton through indefinite tangents (M15c, part 1)
+- 149 MERGED README: Claude driving FieldCraft over MCP
+- 141 MERGED Social preview image and refreshed README screenshots
+- 140 MERGED App icon: just the fringe cube
+- 139 MERGED App icon: speed-coloured streamlines that become the hex mesh
+- 138 MERGED App icon: fringe cube with flow streamlines
+- 137 MERGED Web app: FieldCraft in the browser, deployed to Pages from main
+- 136 MERGED ci: the Dependabot licences commit skips CI
+- 133 MERGED ci: Dependabot pull requests regenerate the licences file
+- 130 MERGED deps: bump sha2 from 0.10.9 to 0.11.0
+- 128 MERGED release: version 0.5.5
+- 127 MERGED Contributor docs: quick start, where help is wanted most; README downloads
+- 126 MERGED Release engineering: Dependabot, packaging lint, Linux arm64 and riscv64 check
+- 118 MERGED ci: weekly oracle on macOS
+- 117 MERGED Open a SolidCraft part and mesh it with the mouse alone
+- 116 MERGED oracle: unfrozen quantities for generated meshes (fixes the red bracket cases)
+- 111 MERGED develop is the trunk; main holds releases
+- 110 MERGED Tet mesh quality: one validity criterion, Delaunay refinement, ODT, Klingner–Shewchuk, tet10
+- 109 MERGED docs: the literature survey names FieldCraft
+- 108 MERGED Selection by picking in the viewport
+- 104 MERGED Release builds: macOS dmg, Linux tar.gz/AppImage, Windows zip, drafted by CI (#72)
+- 103 MERGED Issue forms: observed failure, reproduction, evidence, expected, investigation
+- 102 MERGED README: what has been achieved, with images
+- 101 MERGED AGENTS.md: merging under branch protection
+- 86 MERGED Community setup: CODEOWNERS, templates, code of conduct, claiming issues, CI for fork PRs
+- 71 MERGED Octree all-hex mesher: mesh.hex.octree for any part
+- 70 MERGED oracle: the page reads the same after a blessing run
+- 69 MERGED Mooney-Rivlin and Yeoh, thermal strain in nonlinear steps
+- 68 MERGED Implicit J2 plasticity: finite and small strain, load paths, verification
+- 67 MERGED Conforming multi-block hex: the filleted bracket partitioned into 30 blocks
+- 66 MERGED Nonlinear implicit core (M15): Newton–Raphson, total Lagrangian solids, neo-Hookean, follower pressure
+- 65 MERGED README: what FieldCraft does today
+- 64 MERGED Demo video: captions, deformation swing, closing orbit, setup symbols
+- 63 MERGED Viewport symbols for boundary conditions, loads and interactions
+- 62 MERGED Roadmap: finite-difference ultrasound and time–frequency diagrams (M23)
+- 61 MERGED Roadmap: wave propagation and ultrasound (M23)
+- 60 MERGED Roadmap: gap review and M15–M22
+- 59 MERGED Screenshot camera, scale 0, horizontal cantilever demo, ribbon follows the command
+- 58 MERGED Rename the project to FieldCraft
+- 57 MERGED README demo: an agent analyses an I-beam over MCP
+- 56 MERGED oracle: wider fixture band for ill-conditioned Scordelis-Lo; re-bless (fixes main's oracle job)
+- 55 MERGED AGENTS.md: rebase merges
+- 54 MERGED ci: run once per merge on main
+- 53 MERGED AGENTS.md: one workflow for every change
+- 52 MERGED mesh: one transfinite interpolation for mapped hex and mesh.block; stable oracle report
+- 51 MERGED fix: clippy as_chunks in the Cholesky kernels and regenerated oracle.md (#50)
+- 50 MERGED Deterministic CPU multithreading: supernodal Cholesky, parallel elements, LBM blocks
+- 49 MERGED FEM foundation C: hybrid (mixed u–p) solids — hex8, hex20, tet10 with condensed pressure
+- 48 MERGED MCP server: modelcraft-cli mcp (headless or bridged), read/write roots, end-to-end analysis over MCP
+- 47 MERGED Shells and beams: MITC4/MITC3 shells, Timoshenko beams, six-DOF nodes (M4)
+- 46 MERGED Craft-family shell, native file dialogs, samples and one-click Solve
+- 45 MERGED FEM foundation B: heat transfer and thermal stress (solids, 2D, explicit), coupled temperature–displacement, solve.heat
+- 44 MERGED docs: shell quad meshing survey; citation fix
+- 43 MERGED Fast PR CI: small hostile-test caps, heavy tests in a separate job
+- 42 MERGED Explicit X2: large deformation, J2 and Johnson-Cook plasticity, damage and erosion (M10)
+- 41 MERGED Verification oracle: 38 cases, cargo xtask oracle, fixtures, mesh.block
+- 40 MERGED Structured hex: extrude, revolve, sweep and mapped all-hex meshing (M5)
+- 39 MERGED 2D elements: plane stress, plane strain, axisymmetric; mesh.planar (M4)
+- 38 MERGED 1D elements I: trusses (rod2, rod3), point masses, rotary inertia, springs and dashpots
+- 37 MERGED Application icon family: a bracket with a hex mesh, drawn with VectorCraft
+- 36 MERGED Lattice Boltzmann flow on the CPU: model, solver, engine (M12)
+- 35 MERGED FEM foundation A: DofKind/DofLayout, shape-function library with Hessians, solvers on DofLayout
+- 34 MERGED ci: skip build jobs for docs-only pull requests
+- 33 MERGED docs: rebase before every PR; merge only when up to date
+- 32 MERGED fix: regenerate docs/features.md (main CI)
+- 31 MERGED docs: verification and validation; published benchmarks; fixtures
+- 30 MERGED docs: element library plan
+- 29 MERGED Constrained Delaunay tetrahedralization (boundary recovery) and mesh.tet.generate (M2)
+- 28 MERGED Results display (M4) and offscreen full-UI capture
+- 27 MERGED Explicit dynamics core: central differences, one-point hex8 with hourglass control, nodal-pressure tet4, solve.explicit (M10 X1)
+- 26 MERGED Implicit solver: reference points, couplings, moments, wedge6 (M4)
+- 25 MERGED LS-DYNA keyword writer (implicit static and eigenvalue, M3)
+- 24 MERGED Nastran bulk data writer (SOL 101/103) and deck.write steps (M3)
+- 23 MERGED Implicit solver: fem kernels (tet4/10, hex8, hex20), sparse Cholesky, block Lanczos, solve.* commands (M4)
+- 22 MERGED Abaqus input writer and deck.write (M3)
+- 21 MERGED The .modelcraft file, undo/redo on the journal, atomic saves and autosave recovery (M3)
+- 20 MERGED Toolbars for every capability, VectorCraft icons, coming soon for planned ones
+- 19 MERGED Add the modelcraft-decks crate
+- 18 MERGED Planar all-quad meshing: size fields, TFI mapped meshes, free quad mesher (M5 base)
+- 17 MERGED docs: solver survey; explicit, EOS, lattice Boltzmann, FSI milestones
+- 16 MERGED Model definition: sets by geometry name, materials, sections, couplings, BCs, loads, steps, check
+- 15 MERGED Boundary surface preparation (weld, manifold/orientation, exact self-intersection, feature edges) and mesh.surface.check
+- 14 MERGED Exact 3D Delaunay tetrahedralization (Bowyer–Watson, ghost hull, BRIO/Hilbert, verifier)
+- 13 MERGED docs: roadmap revised around Abaqus/CAE; capability checklist
+- 12 MERGED Element quality metrics and the certified validity gate (mesh.quality)
+- 11 MERGED Meshing test corpus built with SolidCraft; assembly placement in open_design
+- 10 MERGED Face-tagged 3MF: use SolidCraft's namespace and spec
+- 9 MERGED Desktop app: egui/wgpu viewport, model tree, commands and control channel
+- 8 MERGED mesh: exact predicates (Shewchuk adaptive, symbolic perturbation, indirect LPI/TPI)
+- 7 MERGED docs: SolidCraft is the primary geometry source; STEP not excluded
+- 6 MERGED Tagged mesh review fixes: VFS reads, singular transforms, model coordinate limit
+- 5 MERGED Face-tagged 3MF exchange: format spec, reader, geometry.import.mesh
+- 4 MERGED Open .solidcraft designs: rebuild, persistent face names, geometry commands
+- 3 MERGED Add the modelcraft-mesh crate
+- 2 MERGED docs: own test corpus (SolidCraft) and VectorCraft icons
+- 1 MERGED docs: meshing literature survey and the tet/hex pipeline

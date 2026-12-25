@@ -360,8 +360,8 @@ method without a solution on facets that do not match.
 
 With friction, parts that are free along the joint contract differently as they are pressed
 together and slide on each other near its ends. The same nodes slide at every size of the
-interference, so smaller increments do not make that easier, and a fit is solved with a friction of
-its own (every other contact as above):
+interference, so smaller increments do not make that easier, and a fit with friction is solved in
+its own way (a model without one as above):
 
 - The bound of a node's friction is μ λ_A, with the multiplier of the last augmentation in place of
   the pressure being solved for (Laursen & Simo 1993; before the first augmentation the penalty's
@@ -369,11 +369,13 @@ its own (every other contact as above):
   coupling to the pressure out. The augmentations go on until pressure and multiplier agree at every
   node to the force tolerance.
 - A Newton correction whose residual turns against it by more than half of its first work is cut to
-  where the work vanishes, by regula falsi with the Illinois modification (Matthies & Strang 1979).
-- Where every node slides, the tangent keeps a thousandth of their stiffness: the parts then move as
-  a whole until a node that slid the other way comes to rest and holds. If none does, the friction
-  is used up and the step stops with "the parts of an interference fit slide on each other as a
-  whole".
+  where the work vanishes, by regula falsi with the Illinois modification (Matthies & Strang 1979),
+  and a residual that grows does not cut the increment back. Both act on the model as a whole, so
+  also on other contacts beside such a fit.
+- Sliding nodes keep a thousandth of their stiffness along the slip in the tangent, which nothing
+  else would hold where all of them slide: the parts then move as a whole until a node that slid
+  the other way comes to rest and holds. If none does, the friction is used up and the step stops
+  with "the parts of an interference fit slide on each other as a whole".
 
 ## Algorithm
 

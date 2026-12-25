@@ -14,11 +14,11 @@ You can now name a sum of solved linear static steps and read its results like t
   "note": "factors from the project's load list"}}
 ```
 
-- **Where the name works:** every results command that takes a solved step finds a combination by its name: `solve.probe`, `results.contour`, `results.deformed`, `results.reactions`, `results.linearize`, `results.path`, `results.export.vtu`, `results.export.csv` and saved views. In the app, the ribbon has *Steps › Combination*, and combinations are listed with the solved steps in the browser and in the results panel.
+- **Where the name works:** every results command that takes a solved step finds a combination by its name: `solve.probe`, `results.contour`, `results.deformed`, `results.reactions`, `results.linearize`, `results.path`, `results.export.vtu`, `results.export.csv` and saved views. In the app, the ribbon has *Steps › Combination*, and combinations are listed with the solved steps in the browser, in the results panel and in the path panel. The form offers linear static steps only.
 - **What is added:** displacements, rotations, reactions, strain and stress tensors, shell and beam section forces. The von Mises stress, the principal stresses and the safety factor are computed from the summed tensor. Scalars are never added.
 - **When it is computed:** when a command asks for it. The model file keeps the terms and the note, never a second copy of the results. Only a combination that is on display is kept in memory.
-- **When it is stale:** as soon as one of its steps is. `solve.probe`, `results.path`, `results.linearize` and the VTU export refuse a stale one and name the step to solve again.
-- **What is refused, with the reason and an unchanged model:** a step that is not linear static or does not exist, steps that hold different degrees of freedom (the message names the node and the direction), a thermal load or an initial stress in a step, contact in the model, steps solved on another mesh or on a grid, a factor that is not finite or beyond 1e9, more than 1000 terms, a step listed twice, a name a step already has.
+- **When it is stale:** as soon as one of its steps is. `solve.probe`, `results.path`, `results.linearize` and the VTU export refuse a stale one and name the step to solve again. A saved view whose steps are solved but cannot be added says why in its `warnings`; one with an unsolved step waits for it.
+- **What is refused, with the reason and an unchanged model:** a step that is not linear static or does not exist, steps that hold different degrees of freedom (the message names the node and the direction; for the reference point of a generalized plane strain section also Uz, Rx and Ry; a support direction along a global axis counts as that degree of freedom), a thermal load or an initial stress in a step, contact in the model, steps solved on another mesh or on a grid, a factor that is not finite or beyond 1e9, more than 1000 terms, a step listed twice, a name a step already has.
 - **Files:** `combinations` is an optional entry of file format 8, which no release has written yet. A file without combinations is byte for byte what it was before.
 
 The factors are the user's. No design code's factors are built in and no combinations are generated.
@@ -56,13 +56,13 @@ Reactions of `Sum`: applied (1000, 100, 0) N, support `root` (-1000, -100, 0) N.
 
 The same script without the combination, saved with the CLI of `develop` and with this branch, gives the same 1,000,327 bytes and the same replies.
 
-In the app, after the same script (drawn offscreen with `ui.capture`). There is no picture from before, because neither the entry nor the form existed:
+In the app, after the same script (`ui.screenshot`, software rendering). There is no picture from before, because neither the entry nor the form existed:
 
 <!-- Drag in pr-text/pictures/combination-results.png -->
-The combination `Sum` in the browser under *Results*, its von Mises contour and its reaction sums.
+The combination `Sum`, clicked in the browser under *Results*, with its von Mises contour.
 
 <!-- Drag in pr-text/pictures/combination-form.png -->
-The form behind *Steps › Combination*.
+The form behind *Steps › Combination* with its step list open. The model also has a frequency step `Modes`, which is not offered.
 
 ## How it was verified
 
@@ -73,6 +73,10 @@ Reference values come from the direct solution, from theory and from equilibrium
 | Bar of the issue: `Sum` against both loads solved in one step, at the three points above | equal to 1e-10 relative | the direct solution | displacement 9.4e-16, stress 2.2e-13, principal stress 2.3e-13, von Mises 4.6e-14 | `the_bar_of_the_issue` |
 | The same, von Mises at (50, 0, 0) mm | 12.418 MPa, envelope 9.925 MPa | #1779 | 12.418447 and 9.924792 MPa | same |
 | Cantilever of hex20 solids, axial and two transverse end loads, four sets of factors with both signs: σx at mid-span on the four corners | N/A + My z/Iy - Mz y/Iz | beam theory (Timoshenko and Goodier 1970) | largest error 4.2e-5 where the largest stress is 16.25, for example 12.262535 for 12.262500 | `a_cantilever_under_three_combined_loads_follows_beam_theory` |
+| Oracle case `combination-cantilever`: end force with an axial part and bending about both axes, and a distributed load; factors 1.5 and -0.8; σxx read with `solve.probe` by the combination's name at mid-span corners off both neutral axes | 61.5 and 28.5 | N/A + My z/Iy - Mz y/Iz | 61.515 and 28.485 | `tests/oracle/combination-cantilever` |
+| The same with factors -0.5 and 2 | -7.5 and -22.5 | same | -7.538 and -22.462 | same |
+| The same, tip deflection uz and uy with factors 1.5 and -0.8 | -0.96528 and 1.2018 | Timoshenko beam | -0.96516 and 1.2017 | same |
+| A generalized plane strain section with forces and moments at its reference point | equal to 1e-10 relative | the direct solution | at most 7e-16 | `a_combination_is_the_direct_solution_in_generalized_plane_strain` |
 | Cantilever of one three-node beam, the same loads: tip deflection, root forces and moments | the Timoshenko beam | closed form | equal to 1e-9 relative | `a_beam_cantilever_under_three_combined_loads_is_exact` |
 | Solids with a distributing coupling, every field | equal to 1e-10 relative | the direct solution | at most 1.1e-13 | `a_combination_is_the_direct_solution_of_solids_and_a_coupled_point` |
 | Shells, beams and a pipe under pressure, every field | equal to 1e-10 relative | the direct solution | at most 1.3e-14 | `a_combination_is_the_direct_solution_of_shells_and_beams` |
@@ -80,25 +84,30 @@ Reference values come from the direct solution, from theory and from equilibrium
 | Reactions of `Sum` | (-1000, -100, 0) N | the sum of the loads | (-1000.00000000015, -99.99999999931, 8e-12) N | `the_bar_of_the_issue` |
 | One step with factor 1; every factor 0 | the step; zero | bit for bit | bit for bit | `factors_of_one_and_zero_are_exact` |
 
-Refusals are tested one by one, each with the message it gives and an unchanged model: `hostile_combinations_are_refused`, `the_steps_must_hold_the_same_degrees_of_freedom`, `a_part_that_does_not_follow_the_load_is_refused` and `contacts_and_later_edits_are_named` in the model, `results_that_do_not_add_are_refused` in the solver, `what_does_not_add_is_refused` and `results_that_no_longer_add_are_refused` through the commands. Saving, loading, undo, renaming and deleting a step, stale results and saved views have tests in `crates/engine/src/combination/tests.rs`.
+Refusals are tested one by one, each with the message it gives and an unchanged model: `hostile_combinations_are_refused`, `the_steps_must_hold_the_same_degrees_of_freedom`, `a_generalized_plane_strain_point_holds_its_bounding_planes`, `a_reference_point_has_the_degrees_of_freedom_that_act`, `a_direction_along_an_axis_is_the_global_degree_of_freedom`, `a_part_that_does_not_follow_the_load_is_refused` and `contacts_and_later_edits_are_named` in the model, `results_that_do_not_add_are_refused` in the solver, `what_does_not_add_is_refused` and `results_that_no_longer_add_are_refused` through the commands. Saving, loading, undo, renaming and deleting a step, stale results and saved views have tests in `crates/engine/src/combination/tests.rs`.
 
-Checks that ran, on Linux x86_64. c039b33 is the last commit of this branch:
+Checks that ran, on Linux x86_64. The branch is on `develop` at e0652cf; 7b3a8dc is its last commit:
 
 | Check | Commit | Result |
 |---|---|---|
-| Each commit on its own: `cargo check` of model, solver, io, engine and ui-egui with all targets | 291ad43, 0981947, 97d41ce, db13203; c039b33 changes documentation only | no error, no warning |
-| `cargo test -p fieldcraft-model` | c039b33 | 296 passed |
-| `cargo test -p fieldcraft-solver --test combine` | c039b33 | 7 passed |
-| `cargo test -p fieldcraft-solver`, whole crate | before the last simplification of `combine.rs`, the only solver file this branch adds code to | all passed |
-| `cargo test -p fieldcraft-engine` | c039b33 | 994 passed, 28 ignored; the crate's integration tests passed |
-| `cargo test -p fieldcraft-ui-egui` | c039b33 | 837 passed, 2 ignored |
-| `cargo test -p fieldcraft-io`, `-p fieldcraft-mcp`, `-p fieldcraft-cli` | c039b33 | all passed |
-| Heavy tests (`#[ignore = "heavy..."]`, without `nightly_*` and `known_failure_*`) of solver, engine, ui-egui and io; model has none | c039b33; solver as above | all passed (engine 23, ui-egui 2, io 1, `vol_recipes` 1) |
-| `cargo fmt --all --check`; `cargo clippy -p <crate> --all-targets -- -D warnings` for model, solver, io, engine and ui-egui | c039b33 | clean |
-| `cargo xtask layers`, `unit-factors`, `assets` | c039b33 | OK |
-| `docs/features.md` generated again | c039b33 | no difference |
+| `cargo test -p fieldcraft-model` | each of the 11 commits | passed, 305 at 7b3a8dc |
+| `cargo test -p fieldcraft-solver --test combine` | 57d8bb3, 436dd77, c572150 | 7, 8 and 8 passed |
+| `cargo test -p fieldcraft-engine --lib`, the tests of combinations, requirements, forms, views and rendering | 0acebac, 3a6b419, 00041b8 | 73, 74 and 75 passed |
+| `cargo test -p fieldcraft-ui-egui` | ac03f8a, b238345, 7b3a8dc | 872, 874 and 874 passed, 2 ignored |
+| `cargo check --all-targets` of engine and ui-egui | d87d1d6, 57d8bb3, 586dc3d, 436dd77, c572150; ui-egui alone at 0acebac, 3a6b419, 00041b8 | no error |
+| `cargo test -p fieldcraft-solver`, whole crate | 7b3a8dc with one local line changed in `tests/thermal.rs`, see below | 491 passed, 25 ignored |
+| `cargo test -p fieldcraft-engine`, whole crate | 7b3a8dc | 1067 passed, 30 ignored |
+| `cargo test -p fieldcraft-io` | 7b3a8dc | all passed |
+| Heavy tests of engine and ui-egui (without `nightly_*` and `known_failure_*`); model has none | 7b3a8dc | 24 and 2 passed |
+| Heavy tests of the solver | 7b3a8dc with the same local line | 25 passed |
+| Oracle, all cases | 7b3a8dc | exit 0, 672 of 682 quantities pass, the 10 others are the known failures of `develop`; `docs/oracle.md` comes out unchanged |
+| `cargo clippy --all-targets -- -D warnings` for model, solver, engine and ui-egui | 7b3a8dc with the same local line | clean |
+| `cargo fmt --all --check`; `cargo xtask layers`, `unit-factors`, `assets` | 7b3a8dc | OK |
+| `docs/features.md` generated again | 7b3a8dc | no difference |
 
-The heavy tests were started from the test binaries one after another instead of through `cargo xtask test --heavy`, because the machine has 15 GB of memory. The numbers for c039b33 were measured on the same code before one comment in `rename.rs` was wrapped. The wasm build, the oracle and the rest of the gate did not run here.
+**`develop` itself does not build one test:** `crates/solver/tests/thermal.rs:611` (0836bb3) passes a `Vec` where 490fc55 changed the type to `AmplitudePoints`, so `cargo test -p fieldcraft-solver` and Clippy with all targets fail at e0652cf without this pull request too. For the three checks marked above, `.into()` was added there locally. It is not part of this branch.
+
+The tests and the oracle were built with the `ci` profile, not `release`. The heavy tests of engine and ui-egui were started from the test binaries one after another instead of through `cargo xtask test --heavy`. The wasm build and the rest of the gate did not run here.
 
 ## Checklist
 - [ ] The issue was assigned to me before I started (see CONTRIBUTING.md)

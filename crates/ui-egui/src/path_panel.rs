@@ -677,6 +677,7 @@ mod tests {
                 mode: None,
                 picking: false,
                 selected: None,
+                refused: None,
             };
             let params = editor.params(&session).unwrap();
             let form = fieldcraft_engine::find_command("results.path").unwrap().form.unwrap();

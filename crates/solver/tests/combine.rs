@@ -7,7 +7,7 @@ mod common;
 
 use common::*;
 use fieldcraft_model::{
-    BeamProfile, BoundaryCondition, Combination, CouplingKind, Distribution, Elastic, ElementFace, ElementKind, Load, Material, Model, Procedure,
+    BeamProfile, BoundaryCondition, Combination, CouplingKind, Distribution, Elastic, ElementEdge, ElementKind, Load, Material, Model, Procedure,
     ReferencePoint, Section, SectionKind, Set, Step, Target, Term,
 };
 use fieldcraft_solver::{Limits, StaticResult, combine, solve_static};
@@ -299,7 +299,7 @@ fn a_combination_is_the_direct_solution_in_generalized_plane_strain() {
     m.set_element(1, ElementKind::Quad4, vec![1, 2, 5, 4]).unwrap();
     m.set_element(2, ElementKind::Quad4, vec![2, 3, 6, 5]).unwrap();
     m.add_reference_point("RP", ReferencePoint { xyz: [0.7, 0.4, 0.0], label: 0 }).unwrap();
-    m.add_set("all", Set { elements: vec![1, 2], faces: vec![ElementFace { element: 1, face: 3 }], ..Set::default() }).unwrap();
+    m.add_set("all", Set { elements: vec![1, 2], edges: vec![ElementEdge { element: 1, edge: 3 }], ..Set::default() }).unwrap();
     m.add_set("left", Set { nodes: vec![1, 4], ..Set::default() }).unwrap();
     let section = Section {
         set: "all".into(),
